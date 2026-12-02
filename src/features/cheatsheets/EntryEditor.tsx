@@ -99,12 +99,15 @@ function Toolbar({ editor, onLink, onMath }: { editor: Editor; onLink: () => voi
 export function EntryEditor({
   value,
   onChange,
+  onReady,
   ariaLabel,
   autoFocus,
   className,
 }: {
   value: string;
   onChange: (html: string) => void;
+  /** Called once with the normalized initial HTML. */
+  onReady?: (html: string) => void;
   ariaLabel: string;
   autoFocus?: boolean;
   className?: string;
@@ -132,6 +135,9 @@ export function EntryEditor({
         class: "prose-reading min-h-36 max-w-none px-4 py-3 outline-none",
       },
     },
+    // The baseline is the editor's own normalization of `value`, so callers can tell
+    // real edits from schema normalization (which may emit an update on load).
+    onCreate: ({ editor: e }) => onReady?.(sanitizeRichHtml(e.getHTML())),
     onUpdate: ({ editor: e }) => onChange(sanitizeRichHtml(e.getHTML())),
   });
 

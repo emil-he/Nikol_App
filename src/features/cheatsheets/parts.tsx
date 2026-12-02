@@ -185,7 +185,9 @@ export function EntryForm({
   const [category, setCategory] = React.useState<CheatCategory>(src.category);
   const [topicId, setTopicId] = React.useState<string | null>(src.topicId);
   const [body, setBody] = React.useState(src.bodyHtml);
-  const [bodyTouched, setBodyTouched] = React.useState(false);
+  // Baseline = the editor's normalized initial HTML; only real edits differ from it.
+  const [baseline, setBaseline] = React.useState<string | null>(null);
+  const bodyTouched = baseline !== null && body !== baseline;
   const [sheetId, setSheetId] = React.useState<string | null>(entry?.sheetId ?? defaultSheetId ?? sheets.find((s) => s.isCourseSheet)?.id ?? null);
   const [duplicate, setDuplicate] = React.useState<CheatEntry | null>(null);
   const [confirmDiscard, setConfirmDiscard] = React.useState(false);
@@ -298,10 +300,8 @@ export function EntryForm({
       </div>
       <EntryEditor
         value={src.bodyHtml}
-        onChange={(h) => {
-          setBody(h);
-          setBodyTouched(true);
-        }}
+        onChange={setBody}
+        onReady={setBaseline}
         ariaLabel="Entry text"
         autoFocus={!!entry || !!draft?.title}
       />

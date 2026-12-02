@@ -23,9 +23,9 @@ Date: 2026-12-02 · Branch: worktree-agent-aee8b3a021887d439 (from main @ 67743f
 
 ## Commands run (final)
 
-- `cargo test --lib` → **162 passed**, 0 failed (36 new in Phase 7: 11 rich_text, 12 cheatsheets incl. markdown-title test, 6 backup, plus helpers)
+- `cargo test --lib` → **163 passed**, 0 failed (37 new in Phase 7: 11 rich_text, 14 cheatsheets, 6 backup, plus helpers)
 - `npx tsc --noEmit` → clean
-- `npx vitest run` → 6 files, **30 passed** (richHtml 6, AddToCheatSheet 2 new)
+- `npx vitest run` → 6 files, **31 passed** (richHtml 6, AddToCheatSheet 3 new; no unhandled errors)
 - `npx vite build` → OK
 - `npx tauri build --debug --no-bundle` → OK (Windows)
 
@@ -40,6 +40,14 @@ Cheat-sheet list (pinned first, chips, KaTeX), exam review, weak topics, formula
 3. Chat-derived titles kept Markdown markers (`**`). Now converted to plain text (test added).
 4. Card-in-card border when the entry form is shown inside the popover. `bare` variant.
 5. Vitest on `main` was also collecting tests from `.claude/worktrees/*` (inflated counts). Excluded in `vite.config.ts`.
+
+## Design review (#7) outcome
+
+Both P1 applied: chat "Add to cheat sheet" now opens the editable preview **inline under the answer** in one click (popover placement, used by practice, can't be dismissed by stray clicks/Esc while editing); backup defaults to the last backup folder or Documents, shows the file name with Show in Finder/Explorer, and the toast no longer says "0 files".
+P2 applied: reading-width list, two-column Exam review, word-boundary titles (60 / 120 chars, no trailing colon), merge preview before changing an entry, Suggest form labels, restore table flags data you'd lose ("−2") and says what, restore-complete dialog reloads on any close and offers Show in Finder/Explorer, "View" toast action + "In cheat sheet" open the entry (`?entry=` deep link), editor shortcuts in tooltips (+ ⌘K link).
+Decisions approved with guards: inline editing (⌘↵/⌘S save, Esc asks before discarding), placeholders don't repeat a short question (no italic note), reorder items stay visible but disabled with an explanation, pin toggle with aria-pressed + tooltip.
+macOS notes applied: no autocorrect/spellcheck/Grammarly in the LaTeX field, editor ⌘Z never bubbles to global undo.
+Deferred: navigation-away guard for dirty editors, one-editor-at-a-time enforcement, drag handles for reorder, `.ssbackup` file-type registration, drop-to-restore, `\text{}` auto-wrapping and a display-formula insert option, Print/PDF for Exam review.
 
 ## Not verified / mocked / pending
 

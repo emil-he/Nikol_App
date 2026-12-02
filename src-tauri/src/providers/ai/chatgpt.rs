@@ -426,6 +426,36 @@ mod tests {
         assert_eq!(p.db.with(|c| Ok(c.query_row("SELECT status FROM ai_connection", [], |r| r.get::<_, String>(0))?)).unwrap(), "usage_limited");
     }
 
+    /// Review M6: a 401 whose body carries an unrecognised error code must still be
+    /// treated as an auth failure: refresh once and retry, not three retries with the
+    /// dead token.
+    #[tokio::test]
+    async fn unauthorized_with_error_code_triggers_refresh_and_one_retry() {
+        let refreshed = Arc::new(AtomicUsize::new(0));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let (r2, c2) = (refreshed.clone(), calls.clone());
+        let base = fake_server(move |path, _| {
+            if path == "/oauth/token" {
+                r2.fetch_add(1, Ordering::SeqCst);
+                return (200, "application/json", r#"{"access_token":"A2","refresh_token":"R2","expires_in":3600,"scope":"openid chatgpt.tokens.use.direct"}"#.into());
+            }
+            c2.fetch_add(1, Ordering::SeqCst);
+            if r2.load(Ordering::SeqCst) == 0 {
+                (401, "application/json", r#"{"error":{"code":"token_expired","message":"expired"}}"#.into())
+            } else {
+                (200, "text/event-stream", sse("hello"))
+            }
+        })
+        .await;
+        let (p, store) = setup(&base, 3_600_000);
+        let req = ChatRequest { request_id: "c".into(), context: AiContext::default(), history: vec![], message: "hi".into() };
+        let out = p.stream_chat(&req, &CancelFlag::new(), &mut |_| {}).await.unwrap();
+        assert_eq!(out.value, "hello");
+        assert_eq!(refreshed.load(Ordering::SeqCst), 1);
+        assert_eq!(calls.load(Ordering::SeqCst), 2, "one failed call, one retry after refresh");
+        assert_eq!(store.load().unwrap().unwrap().access_token, "A2");
+    }
+
     #[test]
     fn parse_structured_rejects_prose() {
         assert!(parse_structured::<TaskProposalBatch>("Sure! I can't do that.").is_err());

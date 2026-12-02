@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "StudySpace",
-  "version": "0.1.0",
+  "version": "0.9.0",
   "identifier": "com.studyspace.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -82,7 +82,12 @@
       "icons/icon.ico"
     ],
     "macOS": {
-      "minimumSystemVersion": "12.0"
+      "minimumSystemVersion": "12.0",
+      "dmg": {
+        "windowSize": { "width": 600, "height": 380 },
+        "appPosition": { "x": 160, "y": 190 },
+        "applicationFolderPosition": { "x": 440, "y": 190 }
+      }
     },
     "windows": {
       "nsis": {

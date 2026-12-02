@@ -1,0 +1,135 @@
+name: Release (draft)
+
+# Builds installers for a version tag and attaches them to a DRAFT GitHub release.
+# Nothing is published automatically: the owner reviews and publishes the draft.
+#   git tag v0.9.0 && git push origin v0.9.0
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: Verify (tests + version)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx vite build
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test --all-targets
+      - name: Tag matches app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          APP_VERSION=$(node -p "require('./package.json').version")
+          TAG="${GITHUB_REF_NAME#v}"
+          if [ "$APP_VERSION" != "$TAG" ]; then
+            echo "Tag v$TAG does not match package.json version $APP_VERSION" >&2
+            exit 1
+          fi
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS universal
+            os: macos-latest
+            args: --target universal-apple-darwin
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - name: Windows x64
+            os: windows-latest
+            args: --bundles nsis
+            rust_targets: ""
+    runs-on: ${{ matrix.os }}
+    env:
+      # Ad-hoc signing on macOS: no Apple Developer ID yet (docs/adr/0004).
+      APPLE_SIGNING_IDENTITY: "-"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npx tauri build ${{ matrix.args }}
+      - name: Collect macOS artifacts
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p out
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg "out/StudySpace-${VERSION}-macos-universal.dmg"
+          ditto -c -k --keepParent src-tauri/target/universal-apple-darwin/release/bundle/macos/StudySpace.app "out/StudySpace-${VERSION}-macos-universal.app.zip"
+      - name: Collect Windows installer
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p out
+          cp src-tauri/target/release/bundle/nsis/*.exe "out/StudySpace-${VERSION}-windows-x64-setup.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ runner.os }}
+          path: out/*
+          if-no-files-found: error
+
+  draft-release:
+    name: Create draft release
+    needs: build
+    runs-on: ubuntu-latest
+    # Only this job may write, and only to create the draft release.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-release
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist-release
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          prerelease: true
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}-manual', github.run_number) }}
+          name: StudySpace ${{ github.ref_type == 'tag' && github.ref_name || format('manual build {0}', github.run_number) }}
+          generate_release_notes: true
+          body: |
+            **Unsigned build.** macOS: the app is ad-hoc signed, not notarized. The first time, right-click StudySpace.app → Open (or System Settings › Privacy & Security › Open Anyway). See README › Install.
+            Windows: SmartScreen may warn about an unknown publisher; choose More info → Run anyway.
+            Verify downloads against SHA256SUMS.txt.
+          files: dist-release/*
+          fail_on_unmatched_files: true

@@ -136,7 +136,8 @@ export const documentsApi = {
   list: (courseId: string, chapterId?: string | null, includeDeleted = false) =>
     call<DocumentSummary[]>("document_list", { courseId, chapterId: chapterId ?? null, includeDeleted }),
   versions: (documentId: string) => call<VersionInfo[]>("document_versions", { documentId }),
-  importFile: (courseId: string, path: string, options?: ImportOptions) => call<ImportOutcome>("document_import", { courseId, path, options: options ?? null }),
+  /** `grant` comes from `filesApi.pickOpen(…)` or the `files://dropped` event — never a path. */
+  importFile: (courseId: string, grant: string, options?: ImportOptions) => call<ImportOutcome>("document_import", { courseId, grant, options: options ?? null }),
   update: (id: string, patch: DocumentPatch) => call<void>("document_update", { id, patch }),
   setDeleted: (id: string, deleted: boolean) => call<void>("document_set_deleted", { id, deleted }),
   purge: (id: string) => call<void>("document_purge", { id }),

@@ -270,9 +270,24 @@ pub fn map_error_code(code: &str, param: Option<&str>, message: Option<&str>) ->
 }
 
 fn map_http_error(status: u16, body: &serde_json::Value) -> AppError {
-    if let Some(code) = body.pointer("/error/code").and_then(|c| c.as_str()) {
-        return map_error_code(code, body.pointer("/error/param").and_then(|c| c.as_str()), body.pointer("/error/message").and_then(|c| c.as_str()));
+    // The HTTP status decides the error class for auth/permission/quota responses; a
+    // documented body code only refines it (review M6). Otherwise an unknown code on a
+    // 401 would become a retryable provider error and the token would never refresh.
+    let from_code = body
+        .pointer("/error/code")
+        .and_then(|c| c.as_str())
+        .map(|code| map_error_code(code, body.pointer("/error/param").and_then(|c| c.as_str()), body.pointer("/error/message").and_then(|c| c.as_str())));
+    let refine = |accept: &[ErrorCode]| from_code.clone().filter(|e| accept.contains(&e.code));
+    let mapped = match status {
+        401 => refine(&[ErrorCode::AuthRequired]),
+        403 => refine(&[ErrorCode::NotEligible, ErrorCode::PermissionDenied]),
+        429 => refine(&[ErrorCode::QuotaExhausted]),
+        _ => from_code.clone(),
+    };
+    if let Some(e) = mapped {
+        return e;
     }
+    let detail = body.pointer("/error/code").and_then(|c| c.as_str()).map(String::from);
     match status {
         401 => AppError::new(ErrorCode::AuthRequired, "ChatGPT sign-in was not accepted. Reconnect to continue.").retryable(false),
         403 => AppError::new(ErrorCode::PermissionDenied, "ChatGPT plan usage isn't available for this account or region.").retryable(false),
@@ -280,12 +295,29 @@ fn map_http_error(status: u16, body: &serde_json::Value) -> AppError {
         503 => AppError::new(ErrorCode::ProviderError, "ChatGPT plan usage is temporarily unavailable.").retryable(true),
         _ => AppError::new(ErrorCode::ProviderError, format!("The AI service returned HTTP {status}.")).retryable(status >= 500),
     }
-    .with_details(serde_json::json!({ "httpStatus": status }))
+    .with_details(serde_json::json!({ "httpStatus": status, "providerCode": detail }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Review M6: the HTTP status decides the error class for 401/403; the body code
+    /// only refines it.
+    #[test]
+    fn status_401_and_403_win_over_unknown_body_codes() {
+        let body = serde_json::json!({ "error": { "code": "token_expired", "message": "x" } });
+        let e = map_http_error(401, &body);
+        assert_eq!(e.code, ErrorCode::AuthRequired);
+        assert!(!e.retryable);
+        let e = map_http_error(403, &serde_json::json!({ "error": { "code": "something_new" } }));
+        assert_eq!(e.code, ErrorCode::PermissionDenied);
+        // Known specific codes keep their meaning.
+        let e = map_http_error(403, &serde_json::json!({ "error": { "code": "subscription_sharing_user_not_eligible" } }));
+        assert_eq!(e.code, ErrorCode::NotEligible);
+        let e = map_http_error(429, &serde_json::json!({ "error": { "code": "subscription_sharing_usage_limit_exceeded" } }));
+        assert_eq!(e.code, ErrorCode::QuotaExhausted);
+    }
 
     #[test]
     fn request_body_honours_preview_constraints() {

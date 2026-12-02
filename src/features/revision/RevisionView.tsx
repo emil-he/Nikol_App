@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { filesApi } from "@/lib/ipc/files";
 import { AlarmClock, CircleCheck, Download, Flag, LifeBuoy, MoreHorizontal, Play, RotateCcw } from "lucide-react";
 import { Page } from "@/app/shell/AppShell";
 import { ToolbarSlot } from "@/app/shell/Toolbar";
@@ -116,9 +116,9 @@ function RevisionContent({ courseId }: { courseId?: string }) {
   });
   const exportCsv = async () => {
     try {
-      const path = await saveDialog({ defaultPath: "studyspace-revision.csv", filters: [{ name: "CSV", extensions: ["csv"] }] });
-      if (!path) return;
-      const n = await revisionApi.exportCsv(filter, path);
+      const grant = await filesApi.pickSave("csv", "studyspace-revision.csv");
+      if (!grant) return;
+      const n = await revisionApi.exportCsv(filter, grant.token);
       toast.success(`Exported ${n} item${n === 1 ? "" : "s"}`);
     } catch (e) {
       toast.error(errMsg(e));

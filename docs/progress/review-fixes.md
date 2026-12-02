@@ -1,0 +1,39 @@
+# Independent review — fixes (2026-12-02)
+
+Branch: review-fix worktree from main @ dfbed24. Source: independent code review of timer, grading, scheduler, backup, auth, sanitizer and purge (no critical findings). Every finding was re-verified against the code before changing it; each fix has a regression test that was run failing first (except where noted).
+
+| Finding | Verified? | Fix | Regression test(s) |
+|---|---|---|---|
+| **H1** sleep counted when Stop/Pause/quit happen right after waking | Yes — `pause`/`stop`/`discard`/`checkpoint_now` never ran gap detection | All four call `detect_gap` (threshold read from preferences inside the transaction) before acting | `services::timer::tests::{stop_right_after_suspend_excludes_the_gap, pause_right_after_suspend_excludes_the_gap, quit_checkpoint_right_after_suspend_keeps_the_gap, discard_right_after_suspend_records_the_gap_for_the_audit}` |
+| **H2** dependents scheduled before a prerequisite's frozen block | Yes — `last_end` never seeded from frozen blocks; validator ignored them | `frozen_end` per task seeds `last_end`; validator checks frozen prerequisite blocks | `domain::scheduler::tests::dependent_waits_for_prerequisites_frozen_block` |
+| **M4** valid input → internal "invalid plan" | Yes — `last_end.insert` overwrote with an earlier end under preferred hours | Keep the max end | `domain::scheduler::tests::preferred_hours_ordering_keeps_prerequisite_max_end` |
+| **M1** cancelled/abandoned attempt graded into mastery | Yes | Grade only from `submitted`/`evaluating`/`failed` (re-checked inside the commit transaction); error path never flips `cancelled`; round-item update guarded by `current_attempt_id` | `services::practice_tests::cancelled_attempt_is_never_graded_and_does_not_touch_the_new_attempt` (also run against the code with the guard disabled: fails) |
+| **M2** reveal → add to cheat sheet refused | Yes — gate read `question_state`, which production never writes | `round_item.answer_revealed` is the single source of truth (documented in `answer_allowed`) | `services::practice_tests::reveal_then_add_to_cheat_sheet_returns_the_answer`; Phase 7 test updated to reveal via `round_item` |
+| **M3** open retest could see the answer without being assisted | Yes | While a question has an open, unsubmitted round item, the answer (question *and* old-feedback paths) is refused unless that item was explicitly revealed (which makes the attempt assisted) | `services::practice_tests::open_retest_hides_the_answer_until_explicitly_revealed` |
+| **M5** undo didn't bump the revision → stale apply lost preserved time | Yes | `apply` and `undo` bump `planning_revision` (the applied plan records the new revision so it isn't shown out of date); `apply` rejects previews whose preserved blocks are no longer `planned` | `services::planner::tests::preview_made_before_an_undo_is_stale` |
+| **L2** undo restored blocks without re-checking constraints | Yes | Undo refuses blocks past their task deadline, before a prerequisite, for finished tasks, or over the daily limit, and reports them | `services::planner::tests::{undo_does_not_restore_blocks_past_a_new_deadline, undo_respects_the_daily_study_limit}` |
+| **M6** 401 with an error code never refreshed | Yes — body code mapped before status; unknown → retryable provider error | 401/403/429 class decided by HTTP status; known body codes only refine | `providers::chatgpt::api::tests::status_401_and_403_win_over_unknown_body_codes`, `providers::ai::chatgpt::tests::unauthorized_with_error_code_triggers_refresh_and_one_retry` |
+| **M7** rotated refresh token lost on keychain save failure | Yes — `store.save(&next)?` returned before updating the cache | Cache updated first; failed vault write retried on next access with a status note | `providers::ai::chatgpt::tests::rotated_tokens_survive_a_failed_keychain_save` |
+| M7 low: `install_tokens` race | Yes (lock taken after vault write) | Cache lock taken first | Covered by lock ordering; no deterministic race test |
+| M7 low: calendar `disconnect` without `token_lock` | Yes | Holds `token_lock` while revoking and deleting | Covered by lock ordering; existing disconnect tests pass |
+| M7 low: wrong-state request aborts loopback (local DoS) | Yes (both Google and ChatGPT listeners) | Wrong-state/malformed requests get 400 and are ignored; flow keeps waiting | `platform::oauth_loopback::tests::callback_validates_state_and_cancel_works`, `providers::chatgpt::oauth::tests::loopback_rejects_state_mismatch_and_accepts_valid_callback` (both updated to the new contract) |
+| **L3** commands trusted raw renderer paths | Yes — 7 commands (`document_import`, `backup_export`, `backup_inspect`, `cheat_export_markdown`, `planner_export_ics`, `revision_export_csv`, `time_export_csv`) | `platform::file_grants`: Rust-side native dialogs (`file_pick_open`/`file_pick_save`) and Rust-captured drag-and-drop issue single-use, purpose-bound, expiring tokens; commands take tokens; renderer loses `dialog:allow-open/save` | `platform::file_grants::tests::grants_are_single_use_and_purpose_bound`; **verified in the running Windows app**: import via dialog, backup via save dialog, restore inspect + confirm via open dialog |
+| **L4** DB and file swaps not atomic together | Yes | Restore journal (`restore-journal.json`) advanced per phase; `recover_interrupted_restore` runs at startup before the DB opens and rolls back (or finishes cleanup) deterministically, removing stale WAL/SHM | `services::backup::tests::interrupted_restore_is_recovered_at_startup` (crash after DB swap, after parking files, after moving files) |
+| **L5** duplicate zip entries defeat the missing-file check | **Not reproducible** — zip 4.x indexes entries by name, so duplicates collapse on read and the old count check already rejected the crafted archive | Hardened anyway: duplicate entries rejected explicitly; manifest check compares path sets | `services::backup::tests::duplicate_entries_cannot_mask_a_missing_file` |
+| **L1** partial second dispute reverted earlier corrections | Yes | Omitted items fall back to the previous effective value; each override stores the full effective map | `services::practice_tests::partial_second_dispute_keeps_earlier_corrections` |
+| Sanitizer: unclosed / self-closing drop tag swallowed the body | Yes | Self-closing tags emit start+end; `embed`/`frame` are void drops; a drop container with no matching end drops only itself | `domain::rich_text::tests::unclosed_and_self_closing_drop_tags_do_not_swallow_the_body` |
+| Sanitizer: `http:` links passed sanitizers but couldn't be opened | Yes | Kept https/mailto-only links; `http:` links render as plain text with the URL visible | `domain::rich_text::tests::http_links_become_visible_text` |
+
+## Tests changed (not weakened)
+- `services::timer::tests::setup()` now uses a large gap threshold because those tests jump the clock without running the checkpoint loop; the new gap tests and `pause_survives_reopening_the_database` simulate the 30 s loop (`run_for`).
+- Phase 7 `revealing_allows_the_answer_and_edited_placeholders_keep_text` now reveals through `round_item` (the legacy table it used is never written in production — the root of M2).
+- Both loopback tests now assert the new contract (forged request → 400, genuine callback still succeeds).
+
+## Commands run (final)
+- `cargo test --lib` (src-tauri): **241 passed**, 0 failed.
+- `npx tsc --noEmit`: clean. `npx vitest run`: **49 passed**. `npx vite build`: OK. `npx tauri build --debug --no-bundle`: OK.
+
+## Not done / notes
+- No migration added.
+- No deterministic test for the two lock-ordering races (`install_tokens`, calendar `disconnect`); fixed by construction.
+- Export commands other than backup (Markdown/ICS/CSV) were converted to grants too for consistency; their dialogs were not individually clicked through in the app (same mechanism as the verified backup save dialog).

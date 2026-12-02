@@ -234,6 +234,9 @@ struct Ctx<'a> {
     capacity_pts: Vec<Iv>,
     blocked: Vec<Iv>,
     frozen_occ: Vec<Iv>,
+    /// Latest end of each task's frozen (locked/manual/in-progress/completed) blocks.
+    /// Dependents may not start before it (review H2).
+    frozen_end: BTreeMap<String, i64>,
 }
 
 impl<'a> Ctx<'a> {
@@ -326,6 +329,14 @@ pub fn plan(input: &PlanInput) -> Result<PlanResult, PlanError> {
         }
     }
 
+    let mut frozen_end: BTreeMap<String, i64> = BTreeMap::new();
+    for b in &frozen {
+        if let Some(tid) = &b.task_id {
+            let e = frozen_end.entry(tid.clone()).or_insert(i64::MIN);
+            *e = (*e).max(b.end);
+        }
+    }
+
     let mut prereqs: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let idset: BTreeSet<&String> = task_ids.iter().collect();
     for (t, pr) in &input.deps {
@@ -371,6 +382,7 @@ pub fn plan(input: &PlanInput) -> Result<PlanResult, PlanError> {
         capacity_pts: Vec::new(),
         blocked,
         frozen_occ,
+        frozen_end,
     };
     let min_block_ms = ctx.ms(p.min_block_s);
     ctx.capacity_pts = usable_capacity(&ctx.free, &ctx.days, min_block_ms);
@@ -549,7 +561,8 @@ fn allocate(ctx: &Ctx, preserve: bool) -> Alloc {
     let mut free = ctx.free.clone();
     let mut rem = ctx.rem0.clone();
     let mut cap: Vec<i64> = ctx.days.iter().map(|d| d.cap).collect();
-    let mut last_end: BTreeMap<String, i64> = BTreeMap::new();
+    // Seeded from frozen blocks so a prerequisite's locked/manual block gates its dependents (H2).
+    let mut last_end: BTreeMap<String, i64> = ctx.frozen_end.clone();
     let mut blocks: Vec<PlannedBlock> = Vec::new();
     let mut last_course: Option<String> = None;
 
@@ -645,7 +658,10 @@ fn allocate(ctx: &Ctx, preserve: bool) -> Alloc {
                     carve(&mut free, s, e);
                     cap[di] -= len;
                     *rem.get_mut(&t.id).unwrap() -= len;
-                    last_end.insert(t.id.clone(), e);
+                    // Keep the latest end: with preferred hours a task can receive a later
+                    // block before an earlier one (review M4).
+                    let le = last_end.entry(t.id.clone()).or_insert(e);
+                    *le = (*le).max(e);
                     last_course = Some(t.course_id.clone());
                     blocks.push(PlannedBlock { task_id: t.id.clone(), course_id: t.course_id.clone(), title: t.title.clone(), start: s, end: e, preserved_from: None });
                     cursor = e;
@@ -689,7 +705,7 @@ fn validate(ctx: &Ctx, r: &PlanResult) -> Result<(), String> {
         }
         if let Some(ps) = ctx.prereqs.get(&b.task_id) {
             for pr in ps {
-                if r.blocks.iter().any(|x| &x.task_id == pr && x.end > b.start) {
+                if r.blocks.iter().any(|x| &x.task_id == pr && x.end > b.start) || ctx.frozen_end.get(pr).map(|e| *e > b.start).unwrap_or(false) {
                     return Err("block scheduled before its prerequisite finished".into());
                 }
             }
@@ -836,6 +852,35 @@ mod tests {
         let mut i = base(3, vec![task("dep", 2.0, Some(day0() + 3 * 24 * H)), task("pre", 3.0, None)]);
         i.deps = vec![("dep".into(), "pre".into())];
         let r = plan(&i).unwrap();
+        let pre_end = r.blocks.iter().filter(|b| b.task_id == "pre").map(|b| b.end).max().unwrap();
+        let dep_start = r.blocks.iter().filter(|b| b.task_id == "dep").map(|b| b.start).min().unwrap();
+        assert!(pre_end <= dep_start);
+    }
+
+    /// Review H2: a prerequisite whose remaining work sits in a frozen (locked) block on
+    /// Friday must finish before the dependent starts.
+    #[test]
+    fn dependent_waits_for_prerequisites_frozen_block() {
+        let d0 = day0();
+        let fri = d0 + 4 * 24 * H;
+        let mut i = base(7, vec![task("dep", 2.0, None), task("pre", 2.0, None)]);
+        i.deps = vec![("dep".into(), "pre".into())];
+        i.blocks = vec![BlockIn { id: "lk".into(), task_id: Some("pre".into()), course_id: Some("c1".into()), title: "Locked pre".into(), start: fri + 10 * H, end: fri + 12 * H, locked: true, state: "planned".into(), origin: "scheduler".into() }];
+        let r = plan(&i).unwrap();
+        let dep_start = r.blocks.iter().filter(|b| b.task_id == "dep").map(|b| b.start).min().expect("dep scheduled");
+        assert!(dep_start >= fri + 12 * H, "dependent scheduled before its prerequisite's locked block ends");
+    }
+
+    /// Review M4: with preferred hours the prerequisite can get a later-in-day block
+    /// first; the dependent must still wait for the latest prerequisite block, and the
+    /// plan must not fail with an internal validation error.
+    #[test]
+    fn preferred_hours_ordering_keeps_prerequisite_max_end() {
+        let mut i = base(3, vec![task("pre", 4.0, None), task("dep", 2.0, None)]);
+        i.deps = vec![("dep".into(), "pre".into())];
+        i.prefs.preferred_start_minute = Some(14 * 60);
+        i.prefs.preferred_end_minute = Some(17 * 60);
+        let r = plan(&i).expect("valid inputs must not produce an internal error");
         let pre_end = r.blocks.iter().filter(|b| b.task_id == "pre").map(|b| b.end).max().unwrap();
         let dep_start = r.blocks.iter().filter(|b| b.task_id == "dep").map(|b| b.start).min().unwrap();
         assert!(pre_end <= dep_start);

@@ -214,10 +214,10 @@ pub async fn mastery_override(state: State<'_, AppState>, subject_kind: String, 
 
 /// Write the revision tracker CSV to a user-chosen path (from the save dialog).
 #[tauri::command]
-pub async fn revision_export_csv(state: State<'_, AppState>, filter: RevisionFilter, path: String) -> AppResult<i64> {
+pub async fn revision_export_csv(state: State<'_, AppState>, grants: State<'_, crate::platform::file_grants::FileGrants>, filter: RevisionFilter, grant: String) -> AppResult<i64> {
+    let p = grants.take(&grant, crate::platform::file_grants::Purpose::Save("csv"))?;
     let tz = crate::services::settings::get(&state.db)?.timezone;
     let (csv, n) = revision::export_csv(&state.db, &filter, &tz)?;
-    let p = std::path::PathBuf::from(&path);
     if !p.is_absolute() || p.extension().map(|e| e.to_ascii_lowercase() != "csv").unwrap_or(true) {
         return Err(AppError::invalid("Choose a .csv file location."));
     }

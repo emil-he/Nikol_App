@@ -65,15 +65,19 @@ pub async fn await_callback(
                 let _ = sock.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
                 continue;
             }
-            let parsed = url::Url::parse(&format!("http://127.0.0.1{target}")).map_err(|_| AppError::invalid("Malformed callback."))?;
+            let Ok(parsed) = url::Url::parse(&format!("http://127.0.0.1{target}")) else {
+                let _ = sock.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 47\r\nConnection: close\r\n\r\nThis sign-in link is not valid for this window.").await;
+                continue;
+            };
             let params: HashMap<String, String> = parsed.query_pairs().into_owned().collect();
-            let (status, body, result) = if params.get("state").map(String::as_str) != Some(expected_state) {
-                (
-                    "400 Bad Request",
-                    "Sign-in could not be verified. Return to StudySpace and try again.".to_string(),
-                    Err(AppError::new(ErrorCode::PermissionDenied, "Sign-in response failed state validation.")),
-                )
-            } else if let Some(err) = params.get("error") {
+            // A request with the wrong state cannot belong to this sign-in: answer 400 and
+            // keep waiting for the genuine redirect (review M7: no local denial of service).
+            if params.get("state").map(String::as_str) != Some(expected_state) {
+                let _ = sock.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 47\r\nConnection: close\r\n\r\nThis sign-in link is not valid for this window.").await;
+                let _ = sock.shutdown().await;
+                continue;
+            }
+            let (status, body, result) = if let Some(err) = params.get("error") {
                 let msg = if err == "access_denied" { "Sign-in was cancelled.".to_string() } else { format!("{service_name} sign-in failed.") };
                 ("200 OK", msg.clone(), Err(AppError::new(ErrorCode::AuthRequired, format!("{msg} ({err})"))))
             } else if params.contains_key("code") {
@@ -121,6 +125,16 @@ mod tests {
         let _ = reqwest::get(format!("http://127.0.0.1:{port}/favicon.ico")).await;
         let _ = reqwest::get(format!("http://127.0.0.1:{port}/cb?code=abc&state=s1")).await.unwrap();
         assert_eq!(t.await.unwrap().unwrap()["code"], "abc");
+
+        // Review M7 (lows): a request with the wrong state is answered with 400 and
+        // ignored; the real callback still completes the flow.
+        let (l, port) = bind().await.unwrap();
+        let t = tokio::spawn(async move { await_callback(l, "/cb", "s1", Duration::from_secs(5), Arc::new(Notify::new()), "X").await });
+        let evil = reqwest::get(format!("http://127.0.0.1:{port}/cb?code=forged&state=evil")).await.unwrap();
+        assert_eq!(evil.status().as_u16(), 400);
+        assert!(!t.is_finished(), "a forged request must not abort the sign-in");
+        let _ = reqwest::get(format!("http://127.0.0.1:{port}/cb?code=real&state=s1")).await.unwrap();
+        assert_eq!(t.await.unwrap().unwrap()["code"], "real");
 
         let (l, _) = bind().await.unwrap();
         let cancel = Arc::new(Notify::new());

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { listen } from "@tauri-apps/api/event";
+import { FILES_DROPPED_EVENT, filesApi, type GrantedFile } from "@/lib/ipc/files";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   Archive,
@@ -43,8 +44,6 @@ import { plural } from "@/lib/format";
 import { qk } from "@/lib/query";
 import { kickExtraction, useExtractionProgress } from "./ExtractionWorker";
 import { openSource } from "./sourceViewer";
-
-const FILE_FILTERS = [{ name: "Course materials", extensions: ["pdf", "txt", "md", "markdown"] }];
 
 function errMsg(e: unknown) {
   return isIpcError(e) ? e.message : e instanceof Error ? e.message : String(e);
@@ -399,12 +398,12 @@ export function MaterialsPanel({ course, chapterId, chapters }: { course: Course
   const chapterName = chapters.find((c) => c.id === chapterId)?.name;
 
   const importPaths = React.useCallback(
-    async (paths: string[], replaces?: DocumentSummary) => {
-      setImporting((n) => n + paths.length);
+    async (files: GrantedFile[], replaces?: DocumentSummary) => {
+      setImporting((n) => n + files.length);
       let imported = 0;
-      for (const path of paths) {
+      for (const file of files) {
         try {
-          const r = await documentsApi.importFile(course.id, path, {
+          const r = await documentsApi.importFile(course.id, file.token, {
             chapterId: replaces ? null : chapterId,
             replacesDocumentId: replaces?.id ?? null,
             category: null,
@@ -413,7 +412,7 @@ export function MaterialsPanel({ course, chapterId, chapters }: { course: Course
           if (r.outcome === "duplicate") toast.info(`“${r.displayName}” is already in this course.`);
           else imported += 1;
         } catch (e) {
-          toast.error(`${path.split(/[\\/]/).pop()}: ${errMsg(e)}`);
+          toast.error(`${file.name}: ${errMsg(e)}`);
         } finally {
           setImporting((n) => n - 1);
         }
@@ -426,9 +425,10 @@ export function MaterialsPanel({ course, chapterId, chapters }: { course: Course
   );
 
   const pick = async (replaces?: DocumentSummary) => {
-    const selected = await openDialog({ multiple: !replaces, directory: false, filters: FILE_FILTERS, title: replaces ? `New version of ${replaces.displayName}` : "Import course materials" });
-    if (!selected) return;
-    await importPaths(Array.isArray(selected) ? selected : [selected], replaces);
+    // The dialog runs in Rust; we receive single-use grants, never paths (review L3).
+    const files = await filesApi.pickOpen(replaces ? "import_one" : "import", replaces ? `New version of ${replaces.displayName}` : "Import course materials");
+    if (!files.length) return;
+    await importPaths(files, replaces);
   };
 
   // Window drag & drop (paths come from the OS; validated by the backend).
@@ -440,19 +440,21 @@ export function MaterialsPanel({ course, chapterId, chapters }: { course: Course
         const p = event.payload;
         if (p.type === "enter" || p.type === "over") setDragging(true);
         else if (p.type === "leave") setDragging(false);
-        else if (p.type === "drop") {
-          setDragging(false);
-          if (p.paths.length) importPaths(p.paths);
-        }
+        // Dropped paths are captured by Rust and arrive as grants via FILES_DROPPED_EVENT.
+        else if (p.type === "drop") setDragging(false);
       })
       .then((fn) => {
         if (disposed) fn();
         else un = fn;
       })
       .catch(() => {});
+    const dropped = listen<GrantedFile[]>(FILES_DROPPED_EVENT, (e) => {
+      if (e.payload.length) importPaths(e.payload);
+    });
     return () => {
       disposed = true;
       un?.();
+      dropped.then((fn) => fn()).catch(() => {});
     };
   }, [importPaths]);
 

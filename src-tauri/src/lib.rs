@@ -47,6 +47,11 @@ pub fn run() {
             };
             let paths = AppPaths::new(data_dir);
             paths.ensure()?;
+            // A restore interrupted by a crash is rolled back (or finished) before the
+            // database is opened (review L4).
+            if let Err(e) = services::backup::recover_interrupted_restore(&paths) {
+                tracing::error!("could not recover an interrupted restore: {}", e.message);
+            }
             let db = Db::open(&paths.db_path, Some(&paths.backups_dir)).map_err(|e| e.message.clone())?;
             tracing::info!("data directory: {}", paths.data_dir.display());
             let db = Arc::new(db);
@@ -59,6 +64,7 @@ pub fn run() {
                 Arc::new(providers::ai::token_store::KeyringStore::default()),
             ))));
             app.manage(AppState { db, clock, paths });
+            app.manage(platform::file_grants::FileGrants::default());
             // timer: menu-bar/tray controls, checkpoint loop and startup recovery (Phase 2)
             app.manage(platform::tray::TimerRuntime::default());
             platform::tray::setup(app.handle())?;
@@ -84,10 +90,17 @@ pub fn run() {
                 platform::menu::forward_event(app, id);
             }
         })
-        .on_window_event(platform::tray::on_window_event)
+        .on_window_event(|window, event| {
+            platform::tray::on_window_event(window, event);
+            // OS drag-and-drop paths become import grants here, not in the renderer (L3).
+            platform::file_grants::on_window_event(window, event);
+        })
         .invoke_handler(tauri::generate_handler![
             // core
             commands::core::app_bootstrap,
+            // files (review L3)
+            commands::files::file_pick_open,
+            commands::files::file_pick_save,
             commands::core::settings_get,
             commands::core::settings_update,
             commands::core::onboarding_complete,

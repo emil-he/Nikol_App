@@ -10,7 +10,7 @@ use crate::domain::availability::{self, ExceptionIn, LabeledIv, RuleIn};
 use crate::domain::clock::{new_id, Clock};
 use crate::domain::intervals::{self as iv, Iv};
 use crate::domain::scheduler::{self, BlockIn, BusyIn, Diagnostics, PlanError, PlanInput, SchedPrefs, TaskIn};
-use crate::domain::time::{local_date, local_day_start_ms, parse_date, parse_tz, MS_PER_DAY};
+use crate::domain::time::{local_date, local_day_start_ms, parse_date, parse_tz, split_at_local_midnight, MS_PER_DAY};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::persistence::db::Db;
 use crate::services::planning_revision;
@@ -719,6 +719,16 @@ pub fn apply(db: &Db, clock: &dyn Clock, plan_id: &str) -> AppResult<PlanPreview
                 .retryable(false)
                 .with_details(serde_json::json!({ "previewRevision": rev, "currentRevision": current })));
         }
+        // Every block the preview meant to keep must still be planned (review M5): an undo
+        // or manual edit since the preview could have changed it.
+        for pid in proposal.iter().filter_map(|b| b.preserved_from.as_ref()) {
+            let st: Option<String> = tx.query_row("SELECT state FROM schedule_block WHERE id = ?1", [pid], |r| r.get(0)).optional()?;
+            if st.as_deref() != Some("planned") {
+                return Err(AppError::new(ErrorCode::StaleRevision, "Your plan changed since this preview was made. Review the updated preview.")
+                    .retryable(false)
+                    .with_details(serde_json::json!({ "previewRevision": rev, "currentRevision": current })));
+            }
+        }
         let prior = current_replannable(tx, now)?;
         let keep: std::collections::BTreeSet<&String> = proposal.iter().filter_map(|b| b.preserved_from.as_ref()).collect();
         for b in prior.iter().filter(|b| !keep.contains(&b.id)) {
@@ -742,9 +752,12 @@ pub fn apply(db: &Db, clock: &dyn Clock, plan_id: &str) -> AppResult<PlanPreview
         }
         let record = ApplyRecord { prior: prior.into_iter().filter(|b| !keep.contains(&b.id)).collect(), inserted };
         tx.execute("UPDATE plan_version SET status = 'superseded' WHERE status = 'applied'", [])?;
+        // The schedule changed: other previews become stale (M5). The applied plan reflects
+        // the new revision, so it is not reported as out of date.
+        let new_rev = planning_revision::bump(tx, "a plan was applied")?;
         tx.execute(
-            "UPDATE plan_version SET status = 'applied', applied_at = ?2, prior_blocks_json = ?3 WHERE id = ?1",
-            params![plan_id, now, serde_json::to_string(&record)?],
+            "UPDATE plan_version SET status = 'applied', applied_at = ?2, prior_blocks_json = ?3, input_revision = ?4 WHERE id = ?1",
+            params![plan_id, now, serde_json::to_string(&record)?, new_rev],
         )?;
         Ok(())
     })?;
@@ -781,10 +794,37 @@ pub fn undo(db: &Db, clock: &dyn Clock, plan_id: &str) -> AppResult<UndoReport> 
             loaded.input.blocks.iter().filter(|b| matches!(b.state.as_str(), "planned" | "in_progress" | "completed") && b.end > now).map(|b| (b.start, b.end)).collect(),
         );
         let windows = iv::normalize(loaded.input.windows.clone());
+        let tz = parse_tz(&loaded.input.tz)?;
+        let cap_ms = loaded.input.prefs.max_day_s * 1000;
+        let deadlines: BTreeMap<&str, Option<i64>> = loaded.input.tasks.iter().map(|t| (t.id.as_str(), t.deadline)).collect();
+        // Task blocks that currently hold time (for prerequisite ordering), plus per-day use.
+        let mut task_blocks: Vec<(String, i64, i64)> = loaded
+            .input
+            .blocks
+            .iter()
+            .filter(|b| matches!(b.state.as_str(), "planned" | "in_progress" | "completed"))
+            .filter_map(|b| b.task_id.clone().map(|t| (t, b.start, b.end)))
+            .collect();
+        let mut day_used: BTreeMap<chrono::NaiveDate, i64> = BTreeMap::new();
+        for b in loaded.input.blocks.iter().filter(|b| matches!(b.state.as_str(), "planned" | "in_progress" | "completed")) {
+            for (d, s0, e0) in split_at_local_midnight(b.start, b.end, tz) {
+                *day_used.entry(d).or_default() += e0 - s0;
+            }
+        }
         let mut restored = 0;
         let mut not_restored = Vec::new();
         for b in &record.prior {
             let span = (b.start, b.end);
+            let pieces = split_at_local_midnight(b.start, b.end, tz);
+            let deadline = b.task_id.as_deref().map(|t| deadlines.get(t).copied());
+            let before_prereq = b.task_id.as_deref().map_or(false, |tid| {
+                loaded
+                    .input
+                    .deps
+                    .iter()
+                    .filter(|(t, _)| t == tid)
+                    .any(|(_, pr)| task_blocks.iter().any(|(bt, _, be)| bt == pr && *be > b.start))
+            });
             let reason = if b.start < now {
                 Some("Already in the past")
             } else if iv::any_overlap(span, &hard) {
@@ -793,6 +833,14 @@ pub fn undo(db: &Db, clock: &dyn Clock, plan_id: &str) -> AppResult<UndoReport> 
                 Some("Overlaps another block")
             } else if !iv::contained(span, &windows) {
                 Some("Outside your current study windows")
+            } else if matches!(deadline, Some(None)) {
+                Some("Its task no longer needs scheduled time")
+            } else if matches!(deadline, Some(Some(Some(dl))) if b.end > dl) {
+                Some("Would end after its task's deadline")
+            } else if before_prereq {
+                Some("Would start before its prerequisite is finished")
+            } else if pieces.iter().any(|(d, s0, e0)| day_used.get(d).copied().unwrap_or(0) + (e0 - s0) > cap_ms) {
+                Some("Would exceed your daily study limit")
             } else {
                 None
             };
@@ -800,6 +848,12 @@ pub fn undo(db: &Db, clock: &dyn Clock, plan_id: &str) -> AppResult<UndoReport> 
                 None => {
                     tx.execute("UPDATE schedule_block SET state = 'planned', updated_at = ?2 WHERE id = ?1", params![b.id, now])?;
                     occupied = iv::union(&occupied, &[span]);
+                    for (d, s0, e0) in &pieces {
+                        *day_used.entry(*d).or_default() += e0 - s0;
+                    }
+                    if let Some(t) = &b.task_id {
+                        task_blocks.push((t.clone(), b.start, b.end));
+                    }
                     restored += 1;
                 }
                 Some(r) => {
@@ -820,8 +874,14 @@ pub fn undo(db: &Db, clock: &dyn Clock, plan_id: &str) -> AppResult<UndoReport> 
             }
         }
         tx.execute("UPDATE plan_version SET status = 'undone' WHERE id = ?1", [plan_id])?;
+        // The schedule changed: any preview made before the undo is now stale (M5).
+        let new_rev = planning_revision::bump(tx, "a plan was undone")?;
         if let Some(p) = parent {
-            tx.execute("UPDATE plan_version SET status = 'applied' WHERE id = ?1 AND status = 'superseded'", [p])?;
+            tx.execute("UPDATE plan_version SET status = 'applied' WHERE id = ?1 AND status = 'superseded'", [&p])?;
+            // Only a fully restored plan is current; otherwise the planner shows it out of date.
+            if not_restored.is_empty() {
+                tx.execute("UPDATE plan_version SET input_revision = ?2 WHERE id = ?1", params![p, new_rev])?;
+            }
         }
         Ok(UndoReport { restored, not_restored })
     })
@@ -1280,6 +1340,83 @@ mod tests {
         let p3 = preview(&db, &clock, "manual").unwrap();
         assert_eq!(p3.diff.unchanged as usize, a1.proposal.len());
         assert_eq!(p3.diff.added + p3.diff.removed + p3.diff.moved, 0);
+    }
+
+    /// Review M5: apply A, preview B (preserving A's blocks), undo A, apply B. The undo
+    /// changed the schedule, so B must be rejected as stale instead of silently losing
+    /// the blocks it meant to keep.
+    #[test]
+    fn preview_made_before_an_undo_is_stale() {
+        let (db, clock, course) = env();
+        let mut t = task_input("Ch 12 Round 3 — recall rules", vec![]);
+        t.estimate_s = 3 * 3600;
+        t.deadline_at = Some(d0() + 3 * 24 * H);
+        tasks::save(&db, &clock, None, &course, t).unwrap();
+        let a = preview(&db, &clock, "manual").unwrap();
+        apply(&db, &clock, &a.plan_id).unwrap();
+        assert!(!status(&db, clock.now_ms()).unwrap().out_of_date, "applying must not mark its own plan out of date");
+        let b = preview(&db, &clock, "manual").unwrap();
+        assert!(b.diff.unchanged > 0);
+        undo(&db, &clock, &a.plan_id).unwrap();
+        let err = apply(&db, &clock, &b.plan_id).unwrap_err();
+        assert_eq!(err.code, ErrorCode::StaleRevision);
+    }
+
+    /// Applies A (task on Monday 09–12), then a commitment forces A2 to move it.
+    fn applied_twice(db: &Db, clock: &FixedClock, course: &str) -> (String, String, String) {
+        let mut t = task_input("Essay research", vec![]);
+        t.estimate_s = 3 * 3600;
+        t.deadline_at = Some(d0() + 3 * 24 * H);
+        let task = tasks::save(db, clock, None, course, t).unwrap();
+        let a = preview(db, clock, "manual").unwrap();
+        apply(db, clock, &a.plan_id).unwrap();
+        let first: i64 = db.with(|c| Ok(c.query_row("SELECT min(start_at) FROM schedule_block WHERE state = 'planned'", [], |r| r.get(0))?)).unwrap();
+        assert_eq!(first, d0() + 9 * H);
+        let rule = create_rule(
+            db,
+            clock,
+            AvailabilityRuleInput { kind: "other_busy".into(), label: None, weekdays: 1, start_minute: 9 * 60, end_minute: 12 * 60, timezone: "UTC".into(), valid_from: None, valid_until: None },
+        )
+        .unwrap();
+        let a2 = preview(db, clock, "manual").unwrap();
+        apply(db, clock, &a2.plan_id).unwrap();
+        crate::services::availability::delete_rule(db, clock, &rule).unwrap();
+        (task.id, a2.plan_id, rule)
+    }
+
+    /// Review L2: undo must not restore a block that now ends after its task's deadline.
+    #[test]
+    fn undo_does_not_restore_blocks_past_a_new_deadline() {
+        let (db, clock, course) = env();
+        let (task_id, a2, _) = applied_twice(&db, &clock, &course);
+        let mut t = task_input("Essay research", vec![]);
+        t.estimate_s = 3 * 3600;
+        t.deadline_at = Some(d0() + 10 * H + 30 * 60_000); // Monday 10:30, before the old 09–12 block ends
+        tasks::save(&db, &clock, Some(&task_id), &course, t).unwrap();
+        let rep = undo(&db, &clock, &a2).unwrap();
+        assert_eq!(rep.restored, 0);
+        assert!(rep.not_restored.iter().any(|e| e.reason.contains("deadline")), "{:?}", rep.not_restored);
+        let at_nine: i64 = db
+            .with(|c| Ok(c.query_row("SELECT count(*) FROM schedule_block WHERE state = 'planned' AND start_at = ?1", [d0() + 9 * H], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(at_nine, 0);
+    }
+
+    /// Review L2: undo must not restore a block that would exceed the daily study limit.
+    #[test]
+    fn undo_respects_the_daily_study_limit() {
+        let (db, clock, course) = env();
+        let (_, a2, _) = applied_twice(&db, &clock, &course);
+        let mut prefs = crate::services::settings::get(&db).unwrap().preferences;
+        prefs.schedule.max_study_minutes_per_day = 60;
+        crate::services::settings::update(
+            &db,
+            &clock,
+            crate::services::settings::SettingsPatch { profile_name: None, timezone: None, theme: None, week_start: None, landing_page: None, preferences: Some(prefs) },
+        )
+        .unwrap();
+        let rep = undo(&db, &clock, &a2).unwrap();
+        assert!(rep.not_restored.iter().any(|e| e.reason.contains("daily")), "{:?}", rep.not_restored);
     }
 
     #[test]

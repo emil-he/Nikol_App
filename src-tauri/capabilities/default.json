@@ -12,8 +12,6 @@
     "core:window:allow-theme",
     "core:window:allow-set-background-color",
     "core:event:default",
-    "dialog:allow-open",
-    "dialog:allow-save",
     {
       "identifier": "opener:allow-open-url",
       "allow": [

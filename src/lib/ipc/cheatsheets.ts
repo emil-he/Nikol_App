@@ -154,8 +154,8 @@ export const cheatApi = {
       input: { chapterId: null, topicId: null, material: null, entryId: null, ...input },
       requestId: rid,
     }),
-  exportMarkdown: (query: EntryQuery, heading: string, path: string) =>
-    call<number>("cheat_export_markdown", { query: { view: "all", chapterIds: [], sheetId: null, search: null, ...query }, heading, path }),
+  exportMarkdown: (query: EntryQuery, heading: string, grant: string) =>
+    call<number>("cheat_export_markdown", { query: { view: "all", chapterIds: [], sheetId: null, search: null, ...query }, heading, grant }),
 };
 
 export const cheatKeys = {

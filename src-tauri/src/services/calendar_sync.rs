@@ -407,6 +407,9 @@ impl CalendarService {
     /// the vault. `purge` also deletes cached calendars/events; otherwise the cache is kept
     /// but no longer counts as busy time. Nothing is deleted on Google's side (T23).
     pub async fn disconnect(&self, account_id: &str, purge: bool) -> AppResult<bool> {
+        // Serialize with token refresh so a refresh in flight can't re-save the token
+        // after it is revoked and deleted (review M7).
+        let token_guard = self.token_lock.lock().await;
         let vault = format!("{VAULT_PREFIX}{account_id}");
         if let Some(json) = self.store.get(&vault)? {
             if let Ok(tokens) = serde_json::from_str::<GoogleTokens>(&json) {
@@ -422,6 +425,7 @@ impl CalendarService {
             }
         }
         self.store.delete(&vault)?;
+        drop(token_guard);
         let before = self.busy_snapshot()?;
         self.db.tx(|tx| {
             let n = tx.execute(

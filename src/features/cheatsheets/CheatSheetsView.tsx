@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { filesApi } from "@/lib/ipc/files";
 import {
   ArrowDown,
   ArrowUp,
@@ -432,9 +432,9 @@ function CourseCheatSheets({ courseId }: { courseId: string }) {
     try {
       const code = course.data?.code ?? "course";
       const name = selectedSheet ? selectedSheet.title : view === "all" ? "Cheat sheet" : VIEWS.find((v) => v.value === view)!.label;
-      const path = await saveDialog({ defaultPath: `${code} ${name}.md`.replace(/[\\/:*?"<>|]/g, "-"), filters: [{ name: "Markdown", extensions: ["md"] }] });
-      if (!path) return;
-      const n = await cheatApi.exportMarkdown(query, `${code} — ${name}`, path);
+      const grant = await filesApi.pickSave("markdown", `${code} ${name}.md`);
+      if (!grant) return;
+      const n = await cheatApi.exportMarkdown(query, `${code} — ${name}`, grant.token);
       toast.success(`Exported ${n} entr${n === 1 ? "y" : "ies"}`);
     } catch (e) {
       toast.error(errMsg(e));

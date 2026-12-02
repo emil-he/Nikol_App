@@ -1,7 +1,7 @@
 import { periodLabel } from "@/lib/dates";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { filesApi } from "@/lib/ipc/files";
 import { ChevronLeft, ChevronRight, CircleAlert, Clock, Download, MoreHorizontal, PenLine, Play, Plus, Square, Pause, Timer as TimerIcon, Trash2, TriangleAlert } from "lucide-react";
 import { Page } from "@/app/shell/AppShell";
 import { ToolbarSlot } from "@/app/shell/Toolbar";
@@ -370,9 +370,9 @@ export function TimerPage() {
 
   const exportCsv = async () => {
     try {
-      const path = await saveDialog({ defaultPath: `studyspace-time-${history.data?.range.startDate ?? anchor}.csv`, filters: [{ name: "CSV", extensions: ["csv"] }] });
-      if (!path) return;
-      const rows = await analyticsApi.exportCsv(spec, path);
+      const grant = await filesApi.pickSave("csv", `studyspace-time-${history.data?.range.startDate ?? anchor}.csv`);
+      if (!grant) return;
+      const rows = await analyticsApi.exportCsv(spec, grant.token);
       toast.success(`Exported ${rows} session${rows === 1 ? "" : "s"}`);
     } catch (e) {
       toast.error(errorText(e, "Export failed."));

@@ -152,5 +152,5 @@ Correction recorded 2026-12-02: earlier frontend totals reported on `main` (29, 
 - Automated UI/E2E tests with Playwright (not approved yet); UI render-time benchmarks.
 - Design review #9 deferrals: week grid as a single tab stop with roving tabindex (busy blocks are not focusable meanwhile; the Agenda view lists them); unsaved-changes prompt on window close / ⌘Q and the inline prompt for in-page view switches; connection-indicator status popover; cross-field check for preferred start/end times.
 - `cargo audit`/`cargo deny` in CI (tool not approved yet); Apple Developer ID signing + notarization (owner decision).
-- Fixes from the independent review (L3 renderer-supplied paths, M6 401 refresh, M7 token rotation persistence) land via the review-fixes branch.
+- Independent review (2026-12-02): all findings (H1, H2, M1–M7, L1–L5, sanitizer) fixed with regression tests and merged; details in docs/progress/review-fixes.md.
 

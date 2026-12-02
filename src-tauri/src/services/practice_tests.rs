@@ -417,3 +417,154 @@ async fn permanent_course_delete_removes_practice_records() {
         .unwrap();
     assert_eq!(left, 0);
 }
+
+/// Review M1: an attempt the user cancelled must never be graded into mastery — neither
+/// by an explicit retry nor by a provider response that lands after the cancel — and
+/// the newer attempt B must be unaffected.
+#[tokio::test]
+async fn cancelled_attempt_is_never_graded_and_does_not_touch_the_new_attempt() {
+    let fx = fixture();
+    let r = round(&fx, &["written"]);
+    generate(&fx, &r, "gen-m1").await;
+    let q = practice::open(&fx.db, &fx.clock, &r).unwrap().current.unwrap().question_id;
+    let input_a = SubmitInput { answer: "cost of debt and equity weighted at market value".into(), choice_ids: vec![], i_dont_know: false, request_id: "m1-a".into() };
+    let a = practice::begin_submit(&fx.db, &fx.clock, &r, &q, &input_a).unwrap();
+    // The grader starts on A (captured here), then the user cancels and resubmits.
+    let late = practice::prepare_late_grade_for_test(&fx.db, &a).unwrap();
+    practice::cancel_pending(&fx.db, &fx.clock, &a).unwrap();
+    let input_b = SubmitInput { answer: "something different".into(), choice_ids: vec![], i_dont_know: false, request_id: "m1-b".into() };
+    let b = practice::begin_submit(&fx.db, &fx.clock, &r, &q, &input_b).unwrap();
+    assert_ne!(a, b);
+
+    // 1. Explicit retry of the withdrawn attempt is refused.
+    let err = practice::evaluate(&fx.db, &fx.clock, mock(), &a, &CancelFlag::new()).await.unwrap_err();
+    assert_eq!(err.code, ErrorCode::Conflict);
+    // 2. A provider response for A landing late is refused too.
+    let err = practice::commit_late_grade_for_test(&fx.db, &fx.clock, &a, late).unwrap_err();
+    assert_eq!(err.code, ErrorCode::Conflict);
+
+    let (status_a, evals_a): (String, i64) = fx
+        .db
+        .with(|c| Ok(c.query_row("SELECT status, (SELECT count(*) FROM evaluation WHERE attempt_id = ?1) FROM question_attempt WHERE id = ?1", [&a], |x| Ok((x.get(0)?, x.get(1)?)))?))
+        .unwrap();
+    assert_eq!((status_a.as_str(), evals_a), ("cancelled", 0));
+    let (item_state, current): (String, Option<String>) = fx
+        .db
+        .with(|c| Ok(c.query_row("SELECT state, current_attempt_id FROM round_item WHERE round_id = ?1 AND question_id = ?2", [&r, &q], |x| Ok((x.get(0)?, x.get(1)?)))?))
+        .unwrap();
+    assert_eq!(item_state, "evaluating", "B is still being graded");
+    assert_eq!(current.as_deref(), Some(b.as_str()));
+    assert_eq!(topic_status(&fx), "not_tested", "a withdrawn answer is not mastery evidence");
+
+    // B grades normally.
+    practice::evaluate(&fx.db, &fx.clock, mock(), &b, &CancelFlag::new()).await.unwrap();
+    let st: String = fx.db.with(|c| Ok(c.query_row("SELECT status FROM question_attempt WHERE id = ?1", [&b], |x| x.get(0))?)).unwrap();
+    assert_eq!(st, "evaluated");
+}
+
+fn draft_answer(fx: &Fx, q: &str) -> Result<crate::services::cheatsheets::CheatDraft, crate::error::AppError> {
+    crate::services::cheatsheets::draft_from_source(
+        &fx.db,
+        &crate::services::cheatsheets::DraftSource::Question { course_id: fx.course.clone(), question_id: q.into(), attempt_id: None, mode: "with_answer".into() },
+    )
+}
+
+/// Review M2: "Reveal the answer and save it now" must work — reveal sets the round
+/// item's flag (the single source of truth) and the attempt then counts as assisted.
+#[tokio::test]
+async fn reveal_then_add_to_cheat_sheet_returns_the_answer() {
+    let fx = fixture();
+    let r = round(&fx, &["written"]);
+    generate(&fx, &r, "gen-m2").await;
+    let q = practice::open(&fx.db, &fx.clock, &r).unwrap().current.unwrap().question_id;
+    assert_eq!(draft_answer(&fx, &q).unwrap_err().code, ErrorCode::PermissionDenied, "no answer before submit or reveal");
+    practice::reveal(&fx.db, &fx.clock, &r, &q).unwrap();
+    let d = draft_answer(&fx, &q).expect("revealed answer is available for the cheat sheet");
+    assert!(!d.body_html.is_empty());
+    // The attempt after a reveal is assisted.
+    let input = SubmitInput { answer: "cost of debt and equity".into(), choice_ids: vec![], i_dont_know: false, request_id: "m2-sub".into() };
+    let a = practice::begin_submit(&fx.db, &fx.clock, &r, &q, &input).unwrap();
+    let independent: i64 = fx.db.with(|c| Ok(c.query_row("SELECT independent FROM question_attempt WHERE id = ?1", [&a], |x| x.get(0))?)).unwrap();
+    assert_eq!(independent, 0);
+}
+
+/// Review M3: while a retest of a previously answered question is open and unanswered,
+/// the cheat-sheet paths must not show the answer (it would make the retest assisted
+/// without recording it). After an explicit reveal it is allowed and assisted.
+#[tokio::test]
+async fn open_retest_hides_the_answer_until_explicitly_revealed() {
+    let fx = fixture();
+    let r = round(&fx, &["written"]);
+    generate(&fx, &r, "gen-m3").await;
+    let q = practice::open(&fx.db, &fx.clock, &r).unwrap().current.unwrap().question_id;
+    submit(&fx, &r, &q, "cost of debt and equity at market value", "m3-first").await;
+    let first: String = fx.db.with(|c| Ok(c.query_row("SELECT id FROM question_attempt WHERE request_id = 'm3-first'", [], |x| x.get(0))?)).unwrap();
+    assert!(draft_answer(&fx, &q).is_ok(), "after an answered round with nothing open, the answer is fine to save");
+
+    // A week later the question is re-presented in a review round.
+    fx.clock.advance_s(7 * 86_400);
+    let item: String = crate::domain::clock::new_id();
+    fx.db
+        .with(|c| {
+            c.execute(
+                "INSERT INTO revision_item(id, course_id, question_id, origin, reason, created_at, updated_at) VALUES (?1, ?2, ?3, 'manual', 'flagged', 0, 0)",
+                rusqlite::params![item, fx.course, q],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let review = rounds::create_review(&fx.db, &fx.clock, &fx.course, &[item]).unwrap();
+    practice::open(&fx.db, &fx.clock, &review).unwrap();
+
+    assert_eq!(draft_answer(&fx, &q).unwrap_err().code, ErrorCode::PermissionDenied, "open retest: no answer via the question path");
+    let fb = crate::services::cheatsheets::draft_from_source(&fx.db, &crate::services::cheatsheets::DraftSource::Feedback { course_id: fx.course.clone(), attempt_id: first.clone() });
+    assert_eq!(fb.unwrap_err().code, ErrorCode::PermissionDenied, "open retest: no answer via the old attempt's feedback");
+
+    practice::reveal(&fx.db, &fx.clock, &review, &q).unwrap();
+    assert!(draft_answer(&fx, &q).is_ok());
+    let input = SubmitInput { answer: "cost of debt and equity".into(), choice_ids: vec![], i_dont_know: false, request_id: "m3-retest".into() };
+    let a = practice::begin_submit(&fx.db, &fx.clock, &review, &q, &input).unwrap();
+    let independent: i64 = fx.db.with(|c| Ok(c.query_row("SELECT independent FROM question_attempt WHERE id = ?1", [&a], |x| x.get(0))?)).unwrap();
+    assert_eq!(independent, 0, "a revealed retest is assisted");
+}
+
+/// Review L1: a second dispute that sends only some rubric items keeps earlier
+/// corrections for the items it omits (it never silently reverts to the AI's awards).
+#[tokio::test]
+async fn partial_second_dispute_keeps_earlier_corrections() {
+    use crate::services::mastery::RubricOverride;
+    let fx = fixture();
+    let r = round(&fx, &["written"]);
+    generate(&fx, &r, "gen-l1").await;
+    let q = practice::open(&fx.db, &fx.clock, &r).unwrap().current.unwrap().question_id;
+    let all_rubric = rubric_text(&fx, &q);
+    submit(&fx, &r, &q, &all_rubric, "l1-sub").await;
+    let a: String = fx.db.with(|c| Ok(c.query_row("SELECT id FROM question_attempt WHERE request_id = 'l1-sub'", [], |x| x.get(0))?)).unwrap();
+    let items: Vec<(String, f64)> = fx
+        .db
+        .with(|c| {
+            let mut st = c.prepare("SELECT id, points FROM rubric_item WHERE question_id = ?1 ORDER BY ordinal")?;
+            let v = st.query_map([&q], |x| Ok((x.get(0)?, x.get(1)?)))?.collect::<Result<Vec<_>, _>>()?;
+            Ok(v)
+        })
+        .unwrap();
+    assert!(items.len() >= 2, "need two rubric items");
+    let (i0, i1) = (items[0].0.clone(), items[1].0.clone());
+    practice::dispute(&fx.db, &fx.clock, &a, practice::DisputeInput { reason: "item 1 was not covered".into(), rubric_overrides: vec![RubricOverride { rubric_item_id: i0.clone(), points: 0.0 }] }).unwrap();
+    fx.clock.advance_s(60);
+    practice::dispute(&fx.db, &fx.clock, &a, practice::DisputeInput { reason: "item 2 neither".into(), rubric_overrides: vec![RubricOverride { rubric_item_id: i1.clone(), points: 0.0 }] }).unwrap();
+    let latest: String = fx
+        .db
+        .with(|c| Ok(c.query_row("SELECT rubric_overrides_json FROM grade_override WHERE attempt_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 1", [&a], |x| x.get(0))?))
+        .unwrap();
+    let ov: Vec<RubricOverride> = serde_json::from_str(&latest).unwrap();
+    let pts = |id: &str| ov.iter().find(|o| o.rubric_item_id == id).map(|o| o.points);
+    assert_eq!(pts(&i0), Some(0.0), "the first correction survives the second dispute");
+    assert_eq!(pts(&i1), Some(0.0));
+    let new_score: f64 = fx
+        .db
+        .with(|c| Ok(c.query_row("SELECT new_score FROM grade_override WHERE attempt_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 1", [&a], |x| x.get(0))?))
+        .unwrap();
+    let max_rest: f64 = items.iter().skip(2).map(|x| x.1).sum();
+    assert!(new_score <= max_rest + 1e-9, "score excludes both corrected items: {new_score} > {max_rest}");
+}

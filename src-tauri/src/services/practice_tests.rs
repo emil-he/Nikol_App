@@ -417,3 +417,47 @@ async fn permanent_course_delete_removes_practice_records() {
         .unwrap();
     assert_eq!(left, 0);
 }
+
+/// Review M1: an attempt the user cancelled must never be graded into mastery — neither
+/// by an explicit retry nor by a provider response that lands after the cancel — and
+/// the newer attempt B must be unaffected.
+#[tokio::test]
+async fn cancelled_attempt_is_never_graded_and_does_not_touch_the_new_attempt() {
+    let fx = fixture();
+    let r = round(&fx, &["written"]);
+    generate(&fx, &r, "gen-m1").await;
+    let q = practice::open(&fx.db, &fx.clock, &r).unwrap().current.unwrap().question_id;
+    let input_a = SubmitInput { answer: "cost of debt and equity weighted at market value".into(), choice_ids: vec![], i_dont_know: false, request_id: "m1-a".into() };
+    let a = practice::begin_submit(&fx.db, &fx.clock, &r, &q, &input_a).unwrap();
+    // The grader starts on A (captured here), then the user cancels and resubmits.
+    let late = practice::prepare_late_grade_for_test(&fx.db, &a).unwrap();
+    practice::cancel_pending(&fx.db, &fx.clock, &a).unwrap();
+    let input_b = SubmitInput { answer: "something different".into(), choice_ids: vec![], i_dont_know: false, request_id: "m1-b".into() };
+    let b = practice::begin_submit(&fx.db, &fx.clock, &r, &q, &input_b).unwrap();
+    assert_ne!(a, b);
+
+    // 1. Explicit retry of the withdrawn attempt is refused.
+    let err = practice::evaluate(&fx.db, &fx.clock, mock(), &a, &CancelFlag::new()).await.unwrap_err();
+    assert_eq!(err.code, ErrorCode::Conflict);
+    // 2. A provider response for A landing late is refused too.
+    let err = practice::commit_late_grade_for_test(&fx.db, &fx.clock, &a, late).unwrap_err();
+    assert_eq!(err.code, ErrorCode::Conflict);
+
+    let (status_a, evals_a): (String, i64) = fx
+        .db
+        .with(|c| Ok(c.query_row("SELECT status, (SELECT count(*) FROM evaluation WHERE attempt_id = ?1) FROM question_attempt WHERE id = ?1", [&a], |x| Ok((x.get(0)?, x.get(1)?)))?))
+        .unwrap();
+    assert_eq!((status_a.as_str(), evals_a), ("cancelled", 0));
+    let (item_state, current): (String, Option<String>) = fx
+        .db
+        .with(|c| Ok(c.query_row("SELECT state, current_attempt_id FROM round_item WHERE round_id = ?1 AND question_id = ?2", [&r, &q], |x| Ok((x.get(0)?, x.get(1)?)))?))
+        .unwrap();
+    assert_eq!(item_state, "evaluating", "B is still being graded");
+    assert_eq!(current.as_deref(), Some(b.as_str()));
+    assert_eq!(topic_status(&fx), "not_tested", "a withdrawn answer is not mastery evidence");
+
+    // B grades normally.
+    practice::evaluate(&fx.db, &fx.clock, mock(), &b, &CancelFlag::new()).await.unwrap();
+    let st: String = fx.db.with(|c| Ok(c.query_row("SELECT status FROM question_attempt WHERE id = ?1", [&b], |x| x.get(0))?)).unwrap();
+    assert_eq!(st, "evaluated");
+}

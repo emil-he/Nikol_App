@@ -1014,6 +1014,9 @@ pub async fn evaluate(db: &Db, clock: &dyn Clock, provider: Provider, attempt_id
     if a.status == "evaluated" {
         return Ok(());
     }
+    // Only a submitted answer that is still awaiting a grade may be graded (review M1):
+    // a cancelled attempt was withdrawn by the user and must never become evidence.
+    ensure_gradable(&a.status)?;
     let graded = if a.attempt_type == "i_dont_know" || a.question.qtype == "mcq" {
         db.with(|c| local_grade(c, &a))
     } else {
@@ -1027,7 +1030,11 @@ pub async fn evaluate(db: &Db, clock: &dyn Clock, provider: Provider, attempt_id
             db.with(|c| {
                 let now = clock.now_ms();
                 let status = if e.code == ErrorCode::Cancelled { "cancelled" } else { "failed" };
-                c.execute("UPDATE question_attempt SET status = ?2, error_code = ?3, error_message = ?4 WHERE id = ?1 AND status <> 'evaluated'", params![attempt_id, status, code, msg])?;
+                c.execute(
+                    "UPDATE question_attempt SET status = ?2, error_code = ?3, error_message = ?4
+                     WHERE id = ?1 AND status IN ('submitted','evaluating','failed')",
+                    params![attempt_id, status, code, msg],
+                )?;
                 if let Some(r) = &a.round_id {
                     let state = if e.code == ErrorCode::Cancelled { "draft_answer" } else { "submitted" };
                     c.execute(
@@ -1078,11 +1085,22 @@ async fn grade_with_provider(db: &Db, provider: Provider, attempt_id: &str, a: &
     Ok(Graded { draft: out.value, provider: out.meta.provider, model: out.meta.model, prompt_version: out.meta.prompt_version, is_demo: out.meta.is_demo })
 }
 
+/// Attempt statuses from which a grade may be recorded.
+fn ensure_gradable(status: &str) -> AppResult<()> {
+    if matches!(status, "submitted" | "evaluating" | "failed") {
+        Ok(())
+    } else {
+        Err(AppError::conflict("This answer was withdrawn before it was graded, so no grade was recorded."))
+    }
+}
+
 fn finish(c: &Connection, clock: &dyn Clock, attempt_id: &str, a: &AttemptCtx, g: Graded) -> AppResult<()> {
+    // Re-read inside the transaction: the user may have cancelled while the grader ran.
     let status: String = c.query_row("SELECT status FROM question_attempt WHERE id = ?1", [attempt_id], |r| r.get(0))?;
     if status == "evaluated" {
         return Ok(());
     }
+    ensure_gradable(&status)?;
     // Backend-computed score from bounded awards (never the model's total).
     let rub = rubric(c, &a.question.id)?;
     let mut total = 0.0;
@@ -1121,8 +1139,9 @@ fn finish(c: &Connection, clock: &dyn Clock, attempt_id: &str, a: &AttemptCtx, g
     )?;
     if let Some(r) = &a.round_id {
         c.execute(
-            "UPDATE round_item SET state = 'evaluated', correction = 0, updated_at = ?3 WHERE round_id = ?1 AND question_id = ?2",
-            params![r, a.question.id, now],
+            "UPDATE round_item SET state = 'evaluated', correction = 0, updated_at = ?3
+             WHERE round_id = ?1 AND question_id = ?2 AND current_attempt_id = ?4",
+            params![r, a.question.id, now, attempt_id],
         )?;
     }
     apply_learning(c, clock, &a.question.course_id, &a.question.id, attempt_id)?;
@@ -1340,4 +1359,36 @@ pub fn resume_target(db: &Db, course_id: &str) -> AppResult<Option<ResumeTarget>
         };
         Ok(Some(ResumeTarget { round, position, has_draft }))
     })
+}
+
+/// Test seam for review M1: capture a grade before the user cancels, commit it after,
+/// reproducing a provider response that lands late.
+#[cfg(test)]
+pub(crate) struct LateGrade(AttemptCtx, Graded);
+
+#[cfg(test)]
+pub(crate) fn prepare_late_grade_for_test(db: &Db, attempt_id: &str) -> AppResult<LateGrade> {
+    let a = db.with(|c| attempt_ctx(c, attempt_id))?;
+    let rub = db.with(|c| rubric(c, &a.question.id))?;
+    let draft = EvaluationDraft {
+        schema_version: 1,
+        rubric_results: rub
+            .iter()
+            .map(|(id, _, p, _)| crate::domain::ai_contracts::RubricResult { rubric_item_id: id.clone(), awarded_points: *p, evidence_from_answer: String::new(), explanation: String::new() })
+            .collect(),
+        missing_elements: vec![],
+        feedback: String::new(),
+        correct_answer: String::new(),
+        simple_explanation: String::new(),
+        example: String::new(),
+        sources: vec![],
+        suggested_follow_up: None,
+        confidence: "high".into(),
+    };
+    Ok(LateGrade(a, Graded { draft, provider: "mock".into(), model: None, prompt_version: "test".into(), is_demo: true }))
+}
+
+#[cfg(test)]
+pub(crate) fn commit_late_grade_for_test(db: &Db, clock: &dyn Clock, attempt_id: &str, g: LateGrade) -> AppResult<()> {
+    db.tx(|tx| finish(tx, clock, attempt_id, &g.0, g.1))
 }

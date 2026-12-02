@@ -454,6 +454,7 @@ pub fn pause(db: &Db, clock: &dyn Clock, request_id: &str) -> AppResult<TimerSta
         if journal_lookup(tx, request_id, "timer_pause")?.is_some() {
             return snapshot(tx, now);
         }
+        detect_gap_before_transition(tx, now)?;
         let (id, st) = require_active(tx)?;
         if st == "running" {
             tx.execute("INSERT INTO pause_interval(id, session_id, start_at) VALUES (?1, ?2, ?3)", params![new_id(), id, now])?;
@@ -501,6 +502,7 @@ pub fn stop(db: &Db, clock: &dyn Clock, request_id: &str) -> AppResult<TimerStat
         if journal_lookup(tx, request_id, "timer_stop")?.is_some() {
             return snapshot(tx, now);
         }
+        detect_gap_before_transition(tx, now)?;
         let (id, st) = require_active(tx)?;
         match st.as_str() {
             "running" | "paused" => {
@@ -581,6 +583,7 @@ pub fn discard(db: &Db, clock: &dyn Clock, request_id: &str) -> AppResult<TimerS
         if journal_lookup(tx, request_id, "timer_discard")?.is_some() {
             return snapshot(tx, now);
         }
+        detect_gap_before_transition(tx, now)?;
         let (id, st) = require_active(tx)?;
         if st == "running" || st == "paused" {
             close_open_pause(tx, &id, now)?;
@@ -713,6 +716,21 @@ pub fn recover_on_startup(db: &Db, clock: &dyn Clock, gap_threshold_s: i64) -> A
     db.tx(|tx| detect_gap(tx, now, gap_threshold_s, "app_not_running"))
 }
 
+/// The user's gap threshold (preferences.timer.gapThresholdSeconds), read inside the
+/// caller's transaction so every state change can detect a suspend first.
+fn gap_threshold_s(c: &Connection) -> AppResult<i64> {
+    let json: Option<String> = c.query_row("SELECT preferences_json FROM settings WHERE id = 1", [], |r| r.get(0)).optional()?;
+    let prefs: crate::services::settings::Preferences = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+    Ok(prefs.timer.gap_threshold_seconds.max(1))
+}
+
+/// Run gap detection before acting on a user transition (review H1): a Stop/Pause/
+/// Discard/quit right after waking must not absorb the suspended time.
+fn detect_gap_before_transition(c: &Connection, now: i64) -> AppResult<bool> {
+    let t = gap_threshold_s(c)?;
+    detect_gap(c, now, t, "suspended")
+}
+
 fn detect_gap(c: &Connection, now: i64, threshold_s: i64, reason: &str) -> AppResult<bool> {
     let row: Option<(String, String, Option<i64>, i64)> = c
         .query_row(
@@ -747,10 +765,13 @@ fn detect_gap(c: &Connection, now: i64, threshold_s: i64, reason: &str) -> AppRe
 }
 
 /// Explicit checkpoint just before the app quits so the uncertain gap starts at quit time.
+/// A suspend that happened since the last tick is recorded first (review H1), so quitting
+/// right after waking never erases the evidence of the gap.
 pub fn checkpoint_now(db: &Db, clock: &dyn Clock) -> AppResult<()> {
     let now = clock.now_ms();
-    db.with(|c| {
-        c.execute(
+    db.tx(|tx| {
+        detect_gap_before_transition(tx, now)?;
+        tx.execute(
             "UPDATE study_session SET last_checkpoint_at = ?1 WHERE active_slot = 1 AND state IN ('running','paused') AND COALESCE(last_checkpoint_at, 0) <= ?1",
             [now],
         )?;
@@ -990,11 +1011,100 @@ mod tests {
     use crate::domain::time::{MS_PER_HOUR as H, MS_PER_MIN as M};
     use crate::services::courses::{self, CourseInput};
 
+    /// Most tests jump the clock without running the checkpoint loop, so they use a
+    /// very large gap threshold. Gap-specific tests use `setup_default_gap` instead.
     fn setup() -> (Db, FixedClock) {
+        let (db, clock) = setup_default_gap();
+        let mut p = crate::services::settings::get(&db).unwrap().preferences;
+        p.timer.gap_threshold_seconds = 30 * 86_400;
+        crate::services::settings::update(
+            &db,
+            &clock,
+            crate::services::settings::SettingsPatch { profile_name: None, timezone: None, theme: None, week_start: None, landing_page: None, preferences: Some(p) },
+        )
+        .unwrap();
+        (db, clock)
+    }
+
+    /// Default preferences (gap threshold 120 s), as in the real app.
+    fn setup_default_gap() -> (Db, FixedClock) {
         let db = Db::open_in_memory().unwrap();
         let clock = FixedClock::new(1_800_000_000_000);
         crate::services::settings::ensure(&db, &clock, "UTC").unwrap();
         (db, clock)
+    }
+
+    /// Advance the clock while the 30 s checkpoint loop is running (no suspend).
+    fn run_for(db: &Db, clock: &FixedClock, secs: i64) {
+        let mut left = secs;
+        while left > 0 {
+            let step = left.min(30);
+            clock.advance_s(step);
+            checkpoint(db, clock, 120).unwrap();
+            left -= step;
+        }
+    }
+
+    fn pending_gaps(db: &Db) -> Vec<(i64, i64)> {
+        db.with(|c| {
+            let mut st = c.prepare("SELECT start_at, end_at FROM session_gap WHERE resolution = 'pending' ORDER BY start_at")?;
+            let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<_>, _>>()?;
+            Ok(v)
+        })
+        .unwrap()
+    }
+
+    /// Review H1: an 8 h suspend followed by Stop before any loop tick must not count
+    /// the sleep as study time (spec §12: never add hours of sleep automatically).
+    #[test]
+    fn stop_right_after_suspend_excludes_the_gap() {
+        let (db, clock) = setup_default_gap();
+        let t0 = clock.now_ms();
+        start(&db, &clock, &rid(), Attribution::default(), "UTC").unwrap();
+        run_for(&db, &clock, 20 * 60); // last tick at t0+20m, then the lid closes
+        clock.set(t0 + 20 * M + 8 * H); // wake; no tick yet
+        let st = stop(&db, &clock, &rid()).unwrap();
+        assert_eq!(st.session.as_ref().unwrap().net_s, 20 * 60, "sleep must not be counted");
+        assert_eq!(pending_gaps(&db), vec![(t0 + 20 * M, t0 + 20 * M + 8 * H)]);
+        let saved = save(&db, &clock, &rid(), SaveInput::default()).unwrap();
+        assert_eq!(saved.net_s, 20 * 60);
+    }
+
+    #[test]
+    fn pause_right_after_suspend_excludes_the_gap() {
+        let (db, clock) = setup_default_gap();
+        let t0 = clock.now_ms();
+        start(&db, &clock, &rid(), Attribution::default(), "UTC").unwrap();
+        run_for(&db, &clock, 10 * 60);
+        clock.set(t0 + 10 * M + 8 * H);
+        pause(&db, &clock, &rid()).unwrap();
+        clock.set(t0 + 10 * M + 9 * H);
+        let st = stop(&db, &clock, &rid()).unwrap();
+        assert_eq!(st.session.as_ref().unwrap().net_s, 10 * 60);
+        assert_eq!(pending_gaps(&db).len(), 1);
+    }
+
+    #[test]
+    fn quit_checkpoint_right_after_suspend_keeps_the_gap() {
+        let (db, clock) = setup_default_gap();
+        let t0 = clock.now_ms();
+        start(&db, &clock, &rid(), Attribution::default(), "UTC").unwrap();
+        run_for(&db, &clock, 5 * 60);
+        clock.set(t0 + 5 * M + 8 * H);
+        checkpoint_now(&db, &clock).unwrap(); // app quits right after waking
+        assert_eq!(pending_gaps(&db), vec![(t0 + 5 * M, t0 + 5 * M + 8 * H)]);
+        let st = state(&db, &clock).unwrap();
+        assert_eq!(st.session.unwrap().net_s, 5 * 60);
+    }
+
+    #[test]
+    fn discard_right_after_suspend_records_the_gap_for_the_audit() {
+        let (db, clock) = setup_default_gap();
+        let t0 = clock.now_ms();
+        start(&db, &clock, &rid(), Attribution::default(), "UTC").unwrap();
+        clock.set(t0 + 8 * H);
+        discard(&db, &clock, &rid()).unwrap();
+        assert_eq!(pending_gaps(&db).len(), 1);
     }
 
     fn course(db: &Db, clock: &FixedClock, code: &str) -> String {
@@ -1077,7 +1187,7 @@ mod tests {
             let db = Db::open(&path, None).unwrap();
             crate::services::settings::ensure(&db, &clock, "UTC").unwrap();
             start(&db, &clock, "a", Attribution::default(), "UTC").unwrap();
-            clock.advance_s(600);
+            run_for(&db, &clock, 600); // the checkpoint loop ran while the app was open
             pause(&db, &clock, "b").unwrap();
         }
         clock.advance_s(3600);

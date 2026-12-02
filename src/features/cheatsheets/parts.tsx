@@ -273,7 +273,16 @@ export function EntryForm({
         }
       }}
     >
-      <UnsavedChangesGuard when={dirty && !save.isPending && !merge.isPending} what="this cheat-sheet entry" />
+      <UnsavedChangesGuard
+        when={dirty && !save.isPending && !merge.isPending}
+        what={title.trim() ? `“${title.trim()}”` : "This cheat-sheet entry"}
+        canSave={canSave && !duplicate}
+        cannotSaveReason={!title.trim() ? "it needs a title" : isBlankHtml(body) ? "it needs a body" : "resolve the duplicate first"}
+        onSave={async () => {
+          const out = await save.mutateAsync(false);
+          if (out.status === "duplicate") throw new Error("duplicate needs a decision");
+        }}
+      />
       {(proposed || caption) && (
         <div className="flex flex-col gap-1">
           {proposed && draft && (

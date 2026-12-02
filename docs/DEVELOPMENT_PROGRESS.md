@@ -1,6 +1,6 @@
 # StudySpace — Development Progress (current ledger)
 
-Last consolidated: **2026-12-02** (Phase 8 branch). Detailed per-phase notes live in [`docs/progress/phase-N.md`](progress/). This file is the single current summary.
+Last consolidated: **2026-12-02** (Phase 9 branch, version 0.9.0). Detailed per-phase notes live in [`docs/progress/phase-N.md`](progress/). This file is the single current summary.
 
 Evidence terms:
 - **implemented** — code exists and its automated tests pass.
@@ -21,17 +21,19 @@ Evidence terms:
 | 5 | Documents, FTS5 retrieval, AI provider layer, tutor | Done | Implemented + verified with the demo provider; PDF.js and KaTeX rechecked under the Phase 7 CSP (Phase 8) | **Pending-live:** in-app ChatGPT sign-in, live tutor answer, json_schema capability, revocation |
 | 6 | Rounds, questions, grading, attempt types, mastery, revision queue | Done (mocked AI) | Implemented + verified (demo provider); T05, T07, T08, T09, T11 | Live grading via ChatGPT; exam simulation (P1, future) |
 | 7 | Cheat sheets, Add to cheat sheet, Markdown export, backup/restore | Done | Implemented + verified (Windows backup + restore); T10, T24, T28 | Restore on a different physical machine; macOS file dialogs |
-| 8 | Adaptive feedback loop, dashboard, learning analytics, integration | Done (branch) | Implemented + tested (integrated loop) + verified in the app | Grade calculator (P1) not built |
-| 9 | Stabilization: accessibility, recovery, security review, packaging | Next | — | Real-Mac smoke test, VoiceOver/Narrator pass, signing status |
+| 8 | Adaptive feedback loop, dashboard, learning analytics, integration | Done | Implemented + tested (integrated loop) + verified in the app | Grade calculator (P1) not built |
+| 9 | Stabilization: accessibility, recovery, security review, performance, packaging | Done (branch) | a11y fixes + 124 new frontend tests (49 → 173); crash/secret tests; security audit (SECURITY.md §12); measured perf; draft-release workflow; v0.9.0 | Real-Mac smoke test ([MAC_SMOKE_TEST.md](MAC_SMOKE_TEST.md)); VoiceOver/Narrator; first tagged release run |
 | 10 / P1 | Calendar writes, OCR/PPTX/DOCX, exam simulation, transcript import, richer exports, grade calculator | Future | — | Separate acceptance and consent review |
 
 ## 2. Test totals (actually run)
 
 | Suite | Count | Run |
 |---|---|---|
-| Rust (`cargo test --lib`, src-tauri) | **220 passed**, 0 failed | Phase 8 branch, 2026-12-02 |
-| Frontend (`npx vitest run`) | **49 passed** in 10 files | Phase 8 branch, 2026-12-02 |
+| Rust (`cargo test`, src-tauri) | **225 passed**, 0 failed — lib 220 + `tests/phase9_safety.rs` 5 (2 child-process helpers and `tests/perf.rs` are `#[ignore]` by design) | Phase 9 branch, 2026-12-02 |
+| Rust performance (`cargo test --release --test perf -- --ignored perf`) | 1 passed; all measured paths < 200 ms (TEST_PLAN §13) | Phase 9 branch, Windows, release profile |
+| Frontend (`npx vitest run`) | **173 passed** in 19 files | Phase 9 branch, 2026-12-02 |
 | Typecheck / build | `tsc --noEmit` clean; `vite build` OK; `tauri build --debug --no-bundle` OK | Windows |
+| Dependency audit | `npm audit --omit=dev`: 0; `npm audit`: 0; `cargo audit` not available (recommended) | 2026-12-02 |
 | CI (GitHub Actions, public repo) | Frontend + Rust tests on windows-latest and macos-latest + Tauri builds (Windows NSIS, macOS universal) | Green through the Phase 4/5 merges; re-runs on every push |
 
 Correction recorded 2026-12-02: earlier frontend totals reported on `main` (29, 36, 58) were inflated because Vitest also ran tests inside `.claude/worktrees/`. The Vitest config now excludes them.
@@ -45,9 +47,9 @@ Correction recorded 2026-12-02: earlier frontend totals reported on `main` (29, 
 | T03 scan / corrupt / malicious | implemented (tested) | T13 single active timer | implemented (tested) | T23 disconnect | mocked (fake Google) |
 | T04 strict slides vs notes | implemented (tested) | T14 split 60/120 | implemented (tested) | T24 backup → restore | implemented + verified (same machine) |
 | T05 invalid AI output rejected | implemented (tested) | T15 midnight / DST | implemented (tested) | T25 Windows + macOS builds | verified on CI; real-Mac run pending |
-| T06 quota / offline / expired | mocked | T16 24 h vs 32 h shortfall | implemented (tested) | T26 keyboard / screen reader | partial (keyboard passes per phase); VoiceOver/Narrator pending (Phase 9) |
+| T06 quota / offline / expired | mocked | T16 24 h vs 32 h shortfall | implemented (tested) | T26 keyboard / screen reader | partial — automated role/name tests + static audit (Phase 9); VoiceOver/Narrator pending |
 | T07 hint → assisted | implemented (tested) | T17 early deadline | implemented (tested) | T27 prompt injection | implemented (tested) |
-| T08 3/5 then 5/5 | implemented (tested) | T18 locked block conflict | implemented (tested) | T28 crash mid-write / restore | implemented (tested) |
+| T08 3/5 then 5/5 | implemented (tested) | T18 locked block conflict | implemented (tested) | T28 crash mid-write / migration / restore | implemented (tested; real child-process abort) |
 | T09 bookmark survives mastery | implemented (tested) | T19 dependency cycle | implemented (tested) | | |
 | T10 double-click cheat entry | implemented (tested) | T20 stale / double apply | implemented (tested) | | |
 
@@ -89,7 +91,7 @@ Correction recorded 2026-12-02: earlier frontend totals reported on `main` (29, 
 
 | Phase | Items |
 |---|---|
-| 9 Stabilization | Real-Mac smoke test (§4); VoiceOver/Narrator pass; reduced-motion audit; error and offline states sweep; security review (CSP, capabilities, sanitizer, zip, OAuth); release workflow (tagged builds, artifact naming); signing/notarization decision; README install refresh; performance check with large fixtures (10 courses, 10k attempts) |
+| 9 Stabilization (owner-dependent remainder) | Real-Mac smoke test; VoiceOver/Narrator pass; first `v0.9.0` tag → draft release; signing/notarization decision; `cargo audit`/`cargo deny` approval |
 | 10 / P1 | App-owned Google calendar writes; OCR/PPTX/DOCX import; timed exam simulation; transcript import; PDF/DOCX/XLSX exports; grade calculator; drag-to-reorder handles; registered backup file type |
 
 ## 7. Decisions log
@@ -116,3 +118,39 @@ Correction recorded 2026-12-02: earlier frontend totals reported on `main` (29, 
 - **Sign in with ChatGPT:** verified live via `examples/siwc_poc.rs`. Dynamic registration and the plan scope were granted, the ID token verified, 10 models were listed, a streamed `/v1/responses` call completed, and the refresh token rotated. See [AI_INTEGRATION.md](AI_INTEGRATION.md).
 - **Google OAuth:** documentation reviewed. Live use is blocked until the owner creates a Desktop client.
 - **CI:** first push 2026-12-01, all jobs green, including the universal macOS artifact.
+
+## 9. Release readiness (2026-12-02, v0.9.0 candidate)
+
+### Verified on Windows (running app, light and dark)
+- Onboarding, course library and workspace, chapters/topics, settings (incl. inline validation), availability editor.
+- Timer (start/pause/resume/stop/save, crash-recovery gap banner), history, split sessions, analytics with table views.
+- Planner (week/month/agenda, preview/apply, drag conflict), assignments, assessments, suggested tasks.
+- Materials import (text PDF, scanned PDF flagged), PDF.js viewer and KaTeX under the production CSP, tutor with citations (demo provider).
+- Practice screen in all states (demo provider), revision page, cheat sheets (editor, duplicate prompt, unsaved-changes guard).
+- Backup → restore into the same machine; Google Calendar flows against a local fake Google server.
+
+### Verified in CI on macOS (GitHub macos-latest)
+- Rust test suite (including Keychain-backed store compile, macOS-only menu-bar/quit code, crash-recovery tests).
+- Universal (arm64 + x86_64) `.app` + `.dmg` build, ad-hoc signed.
+
+### Needs real-Mac validation ([MAC_SMOKE_TEST.md](MAC_SMOKE_TEST.md))
+- Gatekeeper first open; traffic-light alignment (`trafficLightPosition` y=19 unconfirmed); menu bar + ⌘ shortcuts.
+- Close hides window / Dock reopen / ⌘Q with running timer; menu-bar timer title rendering; real sleep/wake gap detection.
+- Keychain prompts; native file dialogs and Finder drag-and-drop; PDF rendering on Retina; KaTeX fonts; smart-quote suppression.
+- macOS 12 WebKit (container-query fallback); VoiceOver.
+
+### Pending live (owner account or credentials)
+- In-app **Continue with ChatGPT** → live tutor, generation, grading; whether `json_schema` structured output is supported; revocation on disconnect. (Standalone PoC verified 2026-12-01.)
+- **Google Calendar** with the owner's Desktop OAuth client (testing-mode 7-day expiry in practice).
+- First run of `release.yml` (push tag `v0.9.0`) and publishing the draft.
+
+### Known limitations / future work
+- Timed exam simulation (spec §7.3, P1).
+- OCR for scans; PPTX/DOCX import (P1).
+- App-owned Google calendar writes (P1).
+- Grade calculator (§13, P1); pace learning (P2).
+- Automated UI/E2E tests with Playwright (not approved yet); UI render-time benchmarks.
+- Design review #9 deferrals: week grid as a single tab stop with roving tabindex (busy blocks are not focusable meanwhile; the Agenda view lists them); unsaved-changes prompt on window close / ⌘Q and the inline prompt for in-page view switches; connection-indicator status popover; cross-field check for preferred start/end times.
+- `cargo audit`/`cargo deny` in CI (tool not approved yet); Apple Developer ID signing + notarization (owner decision).
+- Fixes from the independent review (L3 renderer-supplied paths, M6 401 refresh, M7 token rotation persistence) land via the review-fixes branch.
+

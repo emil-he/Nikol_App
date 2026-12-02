@@ -4,7 +4,7 @@
 //!   cargo test --release --test perf -- --ignored --nocapture perf
 //!
 //! Seeds 10 courses, 100 chapters, 400 topics, 1,000 questions, 10,000 graded
-//! attempts, 5,000 saved sessions, 5,000 document chunks (+FTS), 500 revision
+//! attempts, 5,000 saved sessions, 5,000 document chunks (+FTS), 100 revision
 //! items and 100 study tasks, then times the main read paths and a planner
 //! preview. Prints measured milliseconds; asserts a generous ceiling so a
 //! pathological regression fails loudly.
@@ -67,7 +67,7 @@ fn seed(db: &Db) {
                 tx.execute(
                     "INSERT INTO document_chunk(id, version_id, course_id, page_index, display_label, ordinal, text, char_start, char_end, token_estimate)
                      VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, 0, ?7, 200)",
-                    params![chunk, vid, cid, k, (k + 1).to_string(), text, text.len() as i64],
+                    params![chunk, vid, cid, k as i64, (k + 1).to_string(), text, text.len() as i64],
                 )?;
                 tx.execute("INSERT INTO chunk_fts(text, chunk_id, course_id, version_id) VALUES (?1, ?2, ?3, ?4)", params![text, chunk, cid, vid])?;
             }
@@ -75,14 +75,14 @@ fn seed(db: &Db) {
                 let ch = format!("ch{ci}-{chi}");
                 tx.execute(
                     "INSERT INTO chapter(id, course_id, name, sort_order, reading_state, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, 0, 0)",
-                    params![ch, cid, format!("Chapter {chi}"), chi, if chi < 4 { "read" } else { "unread" }],
+                    params![ch, cid, format!("Chapter {chi}"), chi as i64, if chi < 4 { "read" } else { "unread" }],
                 )?;
                 for ti in 0..4 {
                     let t = format!("t{ci}-{chi}-{ti}");
                     tx.execute(
                         "INSERT INTO topic(id, course_id, chapter_id, title, concept_type, inventory_status, sort_order, created_at, updated_at)
                          VALUES (?1, ?2, ?3, ?4, 'definition', 'confirmed', ?5, 0, 0)",
-                        params![t, cid, ch, format!("Topic {chi}.{ti}"), ti],
+                        params![t, cid, ch, format!("Topic {chi}.{ti}"), ti as i64],
                     )?;
                     if (chi + ti) % 2 == 0 {
                         let st = ["relearn", "redo", "mastered_revisit", "mastered"][(chi + ti) % 4];

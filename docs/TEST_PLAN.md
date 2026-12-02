@@ -47,7 +47,7 @@ Live: SIWC proof of concept run once, 2026-12-01 — verified (see [AI_INTEGRATI
 | T09 | Bookmark mastered question | `services::revision` (partial unique index) · integration | Planned |
 | T10 | Double-click add cheat entry | `services::cheatsheets::double_click_save_is_idempotent_and_duplicates_are_reported` + frontend form keeps one request id | ✔ Automated |
 | T11 | Close mid-round ⇒ resume exact question + draft | `services::practice` (`question_state`, round cursor) · integration | Planned |
-| T12 | Timer pause/restart/clock jump/sleep | `domain::timer`, `services::timer` with `FixedClock` · unit/integration | Planned (schema ready) |
+| T12 | Timer pause/restart/clock jump/sleep | `domain::timer`, `services::timer` with `FixedClock` · unit/integration (see §6) | Implemented (simulated clock); real laptop sleep in MAC_SMOKE_TEST 4.9 |
 | T13 | Two windows start timer | Schema `UNIQUE(active_slot)` ✔; service-level double start · integration | Partial |
 | T14 | Split 180 min → 60/120 | `services::timer` segments + `domain::analytics` · unit | Planned |
 | T15 | Study across midnight/DST | `domain::time::split_at_local_midnight` ✔ + analytics aggregation | Partial |
@@ -65,9 +65,9 @@ Live: SIWC proof of concept run once, 2026-12-01 — verified (see [AI_INTEGRATI
 | T23 | Disconnect Google | `services::calendar_sync` · integration | Planned |
 | T24 | Backup → restore on another machine | `services::backup::backup_restores_into_fresh_workspace_without_secrets` (fresh data dir; no secrets in archive bytes) | ✔ Automated |
 | T25 | Windows + macOS builds | CI `build` job | Workflow added, **not yet run** |
-| T26 | Keyboard + screen reader | Component tests (roles/labels) + manual VoiceOver/Narrator pass | Planned |
+| T26 | Keyboard + screen reader | Component tests (roles/labels/names, §13) + static audit + manual VoiceOver/Narrator pass | Partial — automated checks pass; VoiceOver/Narrator pending (MAC_SMOKE_TEST 9.3) |
 | T27 | Prompt injection in document | `services::ai_context` + validators with injected fixture | Planned |
-| T28 | Termination during migration/write | `persistence::db` rollback ✔ (`failed_transaction_rolls_back`); kill-during-migration fixture | Partial |
+| T28 | Termination during migration/write | `persistence::db` rollback; `tests/phase9_safety.rs` real child-process `abort()` mid-write and mid-migration; restore rollback (§11) | Implemented (tested) |
 
 Additional spec acceptance checks: assessment scope 4 of 12 chapters (§4); editing a due date triggers a plan preview (§4); timer 11:30–13:45 with 15 min pause = 120 min, repeated stop/save ⇒ one record, pause survives restart (§12); planner determinism (§10.5, E8).
 
@@ -212,3 +212,43 @@ Not automated: TipTap editing interactions (Playwright still deferred), restore 
 | `src/features/dashboard/derive.test.ts` (Vitest, 4) | Dashboard "due now" matches the Revision page and sidebar; overdue count; one-click review course; honest headline without study windows. |
 
 **Manual integrated run** (Windows debug build, demo provider, synthetic data): see `docs/progress/phase-8.md`.
+
+## 13. Phase 9 tests (stabilization) — 2026-12-02
+
+### Added tests
+
+| Area | Tests | Location |
+|---|---|---|
+| Design tokens | 64 cases: WCAG contrast pairs recomputed from `tokens.css` for light and dark (text, accent, borders, focus, status and semantic chips, 10 course colours); explicit dark block identical to the system-dark fallback; reduced-motion rules present | `src/styles/tokens.test.ts` |
+| Practice screen | No rubric/answer/correct-choice text in the DOM before submission; Mark for revision + Add to cheat sheet visible in presenting, draft, evaluated and failed-grading states; failed grading shows the answer read-only (`role=textbox`, `aria-readonly`) with Retry and never a zero | `src/features/practice/PracticeScreen.test.tsx` |
+| Timer | Live-seconds derivation from backend snapshot (running vs paused); `H:MM:SS`; "< 1 min"; pill accessible names for idle / running (elapsed + course) / paused / needs review | `src/features/timer/TimerPill.test.tsx` |
+| Course card | N/A meters (no `aria-valuenow`, explained) instead of 0%; values with denominators; one link + separate overflow button | `src/features/courses/CourseCard.test.tsx` |
+| Planner | Block accessible names for every block type; narrow-column title display | `src/features/planner/blockLabels.test.ts` |
+| Settings validation | Inline error with saved value in a polite live region, `aria-invalid`, description wiring, Escape recovery, single commit, cross-field rule re-checked when the partner changes | `src/features/settings/NumberField.test.tsx` |
+| Time input | Parser accepts 13 formats and rejects 7 invalid ones; locale formatting; invalid → `aria-invalid` without commit; Escape restores; end-of-day 1440; clearing an optional field commits null | `src/components/ui/time-input.test.tsx` |
+| Unsaved changes | Router guard asks before leaving with unsaved edits; Keep editing / Discard / Save and leave; names the entry; explains why it can't be saved; stays when saving fails; inert outside the data router | `src/components/UnsavedChangesGuard.test.tsx` |
+| Version | package.json = tauri.conf.json = Cargo.toml; macOS 12 baseline | `src/test/version.test.ts` |
+| Secrets in IPC (spec §16) | `ai_status` / `calendar_status` serialized with secrets present: no token-like keys or values; client ID only as a hint | `src-tauri/tests/phase9_safety.rs` |
+| Partial writes / crashes (T28) | Multi-service transaction failing part-way leaves nothing; child process `abort()` mid-write and mid-migration → reopen is consistent, migration completes once, `integrity_check` ok | `src-tauri/tests/phase9_safety.rs` |
+
+### Performance (spec §17) — measured 2026-12-02
+
+`cargo test --release --test perf -- --ignored --nocapture perf` on the development machine (Windows 11, release profile, temp-file SQLite DB with WAL). Dataset: 10 courses, 100 chapters, 400 topics, 1,000 questions, 10,000 graded attempts, 5,000 saved sessions over 150 days, 5,000 chunks with FTS, 100 revision items, 100 study tasks. Single run, cold cache per query (first call); numbers will vary by machine.
+
+| Operation | Measured |
+|---|---|
+| `course_list` (10 courses with meters) | 0.8 ms |
+| `chapter_list` (1 course) | 1.7 ms |
+| `topic_list` (1 course) | 0.2 ms |
+| `time_analytics` — month | 39.8 ms |
+| `time_analytics` — semester | 137.9 ms |
+| Time history — month | 119.3 ms |
+| Learning analytics — global | 17.6 ms |
+| Learning analytics — one course | 95.2 ms |
+| Revision list (all open) | 21.5 ms |
+| FTS search (one course) | 13.2 ms |
+| Planner preview (14-day horizon, 100 tasks → 48 proposed blocks) | 22.8 ms |
+| Seeding the dataset (not a target) | 1,198.6 ms |
+
+All operations are below the ~200 ms threshold, so no indexes were added. Debug builds are slower; the numbers above are release-mode. Not yet measured: a real Mac, and UI render time (needs Playwright, not approved).
+

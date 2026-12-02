@@ -9,7 +9,7 @@ import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/ipc/api";
 import { isIpcError } from "@/lib/ipc/client";
 import { qk } from "@/lib/query";
-import { hhmmToMinutes, minutesToHHMM } from "@/lib/format";
+import { TimeInput } from "@/components/ui/time-input";
 import { applyAppearance } from "@/app/theme";
 import type { Preferences, Settings, SettingsPatch, Theme } from "@/lib/ipc/types";
 import { AvailabilityEditor } from "./AvailabilityEditor";
@@ -48,17 +48,7 @@ function TimeField({ label, value, onCommit, help, allowEmpty }: { label: string
   const id = React.useId();
   return (
     <Field label={label} htmlFor={id} help={help} optional={allowEmpty}>
-      <Input
-        id={id}
-        type="time"
-        className="w-32 tabular-nums"
-        value={value === null ? "" : minutesToHHMM(value === 1440 ? 1439 : value)}
-        onChange={(e) => {
-          if (!e.target.value && allowEmpty) return onCommit(null);
-          const m = hhmmToMinutes(e.target.value);
-          if (m !== null) onCommit(m);
-        }}
-      />
+      <TimeInput id={id} className="w-[136px]" value={value} allowEmpty={allowEmpty} onCommit={onCommit} />
     </Field>
   );
 }
@@ -239,8 +229,24 @@ export function SettingsPage() {
               <div className="grid grid-cols-2 gap-4">
                 <NumberField label="Maximum study per day" value={p.schedule.maxStudyMinutesPerDay} min={0} max={1440} suffix="minutes" onCommit={(n) => setPrefs((x) => ({ ...x, schedule: { ...x.schedule, maxStudyMinutesPerDay: n } }))} />
                 <NumberField label="Break between blocks" value={p.schedule.breakMinutes} min={0} max={120} suffix="minutes" onCommit={(n) => setPrefs((x) => ({ ...x, schedule: { ...x.schedule, breakMinutes: n } }))} />
-                <NumberField label="Shortest block" value={p.schedule.minBlockMinutes} min={5} max={480} suffix="minutes" onCommit={(n) => setPrefs((x) => ({ ...x, schedule: { ...x.schedule, minBlockMinutes: n } }))} />
-                <NumberField label="Longest block" value={p.schedule.maxBlockMinutes} min={5} max={480} suffix="minutes" onCommit={(n) => setPrefs((x) => ({ ...x, schedule: { ...x.schedule, maxBlockMinutes: n } }))} />
+                <NumberField
+                  label="Shortest block"
+                  value={p.schedule.minBlockMinutes}
+                  min={5}
+                  max={480}
+                  suffix="minutes"
+                  crossValue={p.schedule.maxBlockMinutes}
+                  validate={(n) => (n > p.schedule.maxBlockMinutes ? `Can't be longer than the longest block (${p.schedule.maxBlockMinutes} min).` : null)}
+                  onCommit={(n) => setPrefs((x) => ({ ...x, schedule: { ...x.schedule, minBlockMinutes: n } }))} />
+                <NumberField
+                  label="Longest block"
+                  value={p.schedule.maxBlockMinutes}
+                  min={5}
+                  max={480}
+                  suffix="minutes"
+                  crossValue={p.schedule.minBlockMinutes}
+                  validate={(n) => (n < p.schedule.minBlockMinutes ? `Can't be shorter than the shortest block (${p.schedule.minBlockMinutes} min).` : null)}
+                  onCommit={(n) => setPrefs((x) => ({ ...x, schedule: { ...x.schedule, maxBlockMinutes: n } }))} />
                 <TimeField label="Preferred start" allowEmpty value={p.schedule.preferredStartMinute} onCommit={(m) => setPrefs((x) => ({ ...x, schedule: { ...x.schedule, preferredStartMinute: m } }))} help="Soft preference." />
                 <TimeField label="Preferred end" allowEmpty value={p.schedule.preferredEndMinute} onCommit={(m) => setPrefs((x) => ({ ...x, schedule: { ...x.schedule, preferredEndMinute: m } }))} />
                 <NumberField label="Planning horizon" value={p.schedule.horizonDays} min={1} max={120} suffix="days" onCommit={(n) => setPrefs((x) => ({ ...x, schedule: { ...x.schedule, horizonDays: n } }))} />

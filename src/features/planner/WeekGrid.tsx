@@ -508,7 +508,7 @@ function BlockChip({
 function BusyChip({ b, style, tz, h }: { b: BusyView; style: React.CSSProperties; tz: string; h: number }) {
   return (
     <Tooltip content={`${b.label} · ${b.calendar} · ${timeRange(b.start, b.end, tz)}`}>
-      <div role="note" tabIndex={0} aria-label={`Busy, ${b.label}, ${b.calendar}, ${timeRange(b.start, b.end, tz)}`} className={cn(chipBase, "hatch-busy rounded-sm bg-block-busy text-fg-secondary")} style={style}>
+      <div role="note" tabIndex={-1} aria-label={`Busy, ${b.label}, ${b.calendar}, ${timeRange(b.start, b.end, tz)}`} className={cn(chipBase, "hatch-busy rounded-sm bg-block-busy text-fg-secondary")} style={style}>
         <ChipBody icon={<CalendarDays className="mt-0.5 size-3 shrink-0" aria-hidden />} title={b.label} time={compactRange(b.start, b.end, tz)} h={h} titleClass="font-normal" timeUnderTitle />
       </div>
     </Tooltip>

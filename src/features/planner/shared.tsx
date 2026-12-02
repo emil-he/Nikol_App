@@ -1,3 +1,4 @@
+import { TimeInput } from "@/components/ui/time-input";
 import { fmtDateKey, fmtMonthYearKey } from "@/lib/dates";
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,7 +9,7 @@ import { cn } from "@/lib/cn";
 import { isIpcError } from "@/lib/ipc/client";
 import { planKeys, type WorkStatus } from "@/lib/ipc/planner";
 import { qk } from "@/lib/query";
-import { minutesToHHMM, hhmmToMinutes } from "@/lib/format";
+import { minutesToHHMM } from "@/lib/format";
 import { addDays, dateKey, wallMinute, weekStartKey, zonedToUtc } from "./zoned";
 import { useApp, useTimezone } from "@/app/appStore";
 
@@ -159,23 +160,10 @@ export function DatePicker({ value, onChange, id, label, className, clearable }:
 export function DateTimeInput({ value, onChange, tz, id, className }: { value: number | null; onChange: (ms: number | null) => void; tz: string; id?: string; className?: string }) {
   const key = value === null ? null : dateKey(value, tz);
   const minute = value === null ? 9 * 60 : wallMinute(value, tz);
-  const [time, setTime] = React.useState(minutesToHHMM(minute));
-  React.useEffect(() => setTime(minutesToHHMM(minute)), [minute]);
   return (
     <div className={cn("flex items-center gap-1.5", className)}>
       <DatePicker id={id} label="Date" value={key} clearable onChange={(k) => onChange(k ? zonedToUtc(k, minute, tz) : null)} className="min-w-0 flex-1" />
-      <Input
-        type="time"
-        aria-label="Time"
-        className="w-[104px] tabular-nums"
-        value={time}
-        disabled={!key}
-        onChange={(e) => {
-          setTime(e.target.value);
-          const m = hhmmToMinutes(e.target.value);
-          if (m !== null && key) onChange(zonedToUtc(key, m, tz));
-        }}
-      />
+      <TimeInput aria-label="Time" value={minute} disabled={!key} onCommit={(m) => m !== null && key && onChange(zonedToUtc(key, m, tz))} />
     </div>
   );
 }

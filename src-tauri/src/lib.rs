@@ -50,6 +50,10 @@ pub fn run() {
             let db = Db::open(&paths.db_path, Some(&paths.backups_dir)).map_err(|e| e.message.clone())?;
             tracing::info!("data directory: {}", paths.data_dir.display());
             app.manage(AppState { db: Arc::new(db), clock: Arc::new(SystemClock), paths });
+            // timer: menu-bar/tray controls, checkpoint loop and startup recovery (Phase 2)
+            app.manage(platform::tray::TimerRuntime::default());
+            platform::tray::setup(app.handle())?;
+            platform::tray::start_background(app.handle());
             #[cfg(target_os = "macos")]
             {
                 let menu = platform::menu::build(app.handle())?;
@@ -57,7 +61,15 @@ pub fn run() {
             }
             Ok(())
         })
-        .on_menu_event(|app, event| platform::menu::forward_event(app, event.id().as_ref()))
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref();
+            if id.starts_with("tray:") {
+                platform::tray::handle_menu(app, id);
+            } else {
+                platform::menu::forward_event(app, id);
+            }
+        })
+        .on_window_event(platform::tray::on_window_event)
         .invoke_handler(tauri::generate_handler![
             // core
             commands::core::app_bootstrap,
@@ -95,7 +107,39 @@ pub fn run() {
             commands::availability::availability_exception_list,
             commands::availability::availability_exception_create,
             commands::availability::availability_exception_delete,
+            // timer
+            commands::timer::timer_state,
+            commands::timer::timer_start,
+            commands::timer::timer_pause,
+            commands::timer::timer_resume,
+            commands::timer::timer_stop,
+            commands::timer::timer_save,
+            commands::timer::timer_discard,
+            commands::timer::timer_update_active,
+            commands::timer::timer_set_start,
+            commands::timer::timer_resolve_gap,
+            commands::timer::session_get,
+            commands::timer::session_create_manual,
+            commands::timer::session_update,
+            commands::timer::session_set_deleted,
+            commands::timer::session_set_segments,
+            commands::timer::app_close_choice,
+            // analytics (time)
+            commands::timer::time_history,
+            commands::timer::time_analytics,
+            commands::timer::time_export_csv,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running StudySpace");
+        .build(tauri::generate_context!())
+        .expect("error while building StudySpace")
+        .run(|app, event| match event {
+            // macOS: clicking the Dock icon re-opens a window hidden to the menu bar.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => platform::tray::show_main(app),
+            tauri::RunEvent::Exit => {
+                if let Some(state) = app.try_state::<AppState>() {
+                    let _ = services::timer::checkpoint_now(&state.db, state.clock.as_ref());
+                }
+            }
+            _ => {}
+        });
 }

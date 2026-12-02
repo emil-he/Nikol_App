@@ -85,3 +85,21 @@ Additional spec acceptance checks: assessment scope 4 of 12 chapters (§4); edit
 ## 5. Definition of done (per feature)
 
 UI (all states: empty, loading, error, offline) · persistence · server-side validation · tests (unit + relevant acceptance) · docs updated · builds actually run where available · live vs mock status recorded · known failures disclosed · design-review checklist (DESIGN_SYSTEM §10) passed in light and dark.
+
+## 6. Phase 2 tests (timer, sessions, time analytics)
+
+| Spec item | Test | Location |
+|---|---|---|
+| 11:30–13:45 with 15 min pause = 120 min | `spec_example_1130_to_1345_with_15_min_pause_is_120_min`, `full_cycle_with_pause_matches_spec_example` | `domain/timer.rs`, `services/timer.rs` |
+| 180 min split 60/120 stays 180 globally; per-chapter totals exact (T14) | `split_180_into_60_and_120_keeps_global_180`, `split_session_counts_once_and_per_chapter_totals_are_exact` | `services/timer.rs`, `services/time_analytics.rs` |
+| Crash recovery prompts about uncertain gap (T12) | `crash_recovery_records_pending_gap_and_excludes_it`, `suspend_and_backward_clock_jump_detection`, `pending_and_excluded_gaps_are_not_counted_included_are` | `services/timer.rs`, `domain/timer.rs` |
+| Pause persists after restart | `pause_survives_reopening_the_database` | `services/timer.rs` |
+| Repeated stop/save → one record | `repeated_stop_and_save_yield_one_record` | `services/timer.rs` |
+| Two starts → one active timer (T13) | `concurrent_starts_produce_one_active_session` (4 threads) | `services/timer.rs` |
+| Midnight / DST reporting (T15) | `midnight_split_sums_to_total`, `dst_night_session_counts_real_elapsed_time`, `session_across_midnight_and_dst_reports_local_days` | `domain/timer.rs`, `services/time_analytics.rs` |
+| No cross-course contamination (T01, time part) | `two_courses_same_chapter_label_do_not_mix`, `attribution_switching_requires_explicit_edit_and_validates_course` | `services/time_analytics.rs`, `services/timer.rs` |
+| Overlap / future / audit rules | `manual_entries_reject_overlap_and_future_times`, `edits_are_audited_and_revision_checked`, `validation_rejects_bad_shapes` | `services/timer.rs`, `domain/timer.rs` |
+| Planned vs actual, week start, CSV injection | `planned_vs_actual_reports_unlinked_separately`, `week_respects_week_start_setting`, `csv_escapes_formulas` | `services/time_analytics.rs` |
+| Frontend derivation | `src/lib/zoned.test.ts` (zone round-trip incl. DST gap/overlap, live seconds only while running, formatting, percent rounding, anchor shifting) | Vitest |
+
+Not automated: tray/menu-bar behaviour, close-to-tray dialog, sleep/wake on real hardware (manual checks; macOS menu bar requires a real Mac).

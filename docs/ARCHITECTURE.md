@@ -135,3 +135,15 @@ All long operations must be cancellable and leave state recoverable.
 - `platform::files::resolve_managed` rejects absolute paths and any non-`Normal` component (`..`, root, prefix) — unit-tested.
 - Files are removed only after the DB transaction that dereferences them commits.
 - App data dir comes from Tauri (`app_data_dir()`), never hardcoded.
+
+## 11. Phase 2 — Timer, sessions and time analytics (implemented 2026-12-01)
+
+| Piece | Module | Notes |
+|---|---|---|
+| Pure session arithmetic | `src-tauri/src/domain/timer.rs` | Half-open intervals, union/subtract, net time = span − pauses − non-included uncertain gaps (+ included clock-jump credit), local-midnight split, allocation validation, largest-remainder split. |
+| Timer service | `src-tauri/src/services/timer.rs` | State machine `running ⇄ paused → stopped_pending_save → saved/discarded`; one transaction per transition; single active session via `active_slot`; idempotency via `request_journal`; attribution integrity (course inferred from chapter/topic/task/block, cross-course links rejected); manual/retroactive entries with overlap rejection; audited edits with optimistic `revision`; soft delete/restore; segments. |
+| Time analytics + history | `src-tauri/src/services/time_analytics.rs` | Range resolution (day/week with configurable week start/month/semester/custom) in the settings zone; counting rules in the module doc; planned vs actual from `schedule_block`; CSV export with formula-injection escaping. |
+| Tray / menu bar, lifecycle | `src-tauri/src/platform/tray.rs` | Tray icon (macOS template glyph `icons/tray-template.png`, title = elapsed time; Windows app icon + tooltip). Menu: status, Start/Pause/Resume/Stop…, Open, Quit (ids `tray:*`, routed from the app menu handler). Close-while-active → preference (`closeToTray`) or `app://close-requested` dialog. `RunEvent::Reopen` shows the window; `RunEvent::Exit` checkpoints. |
+| Background loops | `platform::tray::start_background` | Startup recovery (`app_not_running` gap), checkpoint every `checkpointSeconds` (gap `suspended` if wall delta > `gapThresholdSeconds`, `clock_jump` if time went backwards), 1 s tray ticker from an in-memory snapshot (no DB reads). |
+| Events | `timer://state` (full `TimerState`), `timer://needs-save` (tray stop), `app://close-requested` | Frontend bridge: `src/features/timer/useTimer.ts` (`useTimerBridge`, mounted by `TimerPill`). |
+| Frontend | `src/features/timer/*`, `src/features/analytics/*`, `src/lib/ipc/{timer,analytics}.ts`, `src/lib/zoned.ts` | Display = `netS + (Date.now() − snapshotAt)` while running; intervals only repaint. `zoned.ts` converts wall time in the settings zone ↔ UTC for `datetime-local` inputs (DST rules match the backend). |

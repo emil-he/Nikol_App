@@ -18,7 +18,7 @@ Boundaries: **renderer** (untrusted-ish UI, treated as if compromisable) ↔ **R
 
 | Threat | Control | Status |
 |---|---|---|
-| Script injection in the webview (via documents, model output, calendar text) | Restrictive CSP (below); `freezePrototype`; React escaping; rich text sanitized with DOMPurify before render and sanitized again on write (`cheat_entry.body_html`); no `dangerouslySetInnerHTML` without sanitization; external links open in the system browser via `opener` | CSP implemented; sanitization planned with cheat sheets/tutor |
+| Script injection in the webview (via documents, model output, calendar text) | Restrictive CSP (below); React escaping; rich text sanitized with DOMPurify before render and sanitized again on write (`cheat_entry.body_html`); no `dangerouslySetInnerHTML` without sanitization; external links open in the system browser via `opener` | CSP implemented; sanitization planned with cheat sheets/tutor |
 | Renderer abusing IPC | Only typed StudySpace commands; no `fs`, `shell`, `http` plugins; every command validates ids, ownership (same-course checks) and bounds server-side | Implemented for existing commands |
 | Prompt injection in uploaded documents (T27) | Documents and model output are **data**: the model only proposes; backend validates structure, citations (must be ⊂ evidence sent), scope and scores; no tool execution, no model-controlled writes, no browsing; actions require user confirmation via normal commands | Design; enforced in Phase 5–6 |
 | Fabricated sources/grades (T05) | Citation membership checks, rubric-id checks, backend-computed scores, errors never become zero grades | Phase 6 |
@@ -47,7 +47,7 @@ Boundaries: **renderer** (untrusted-ish UI, treated as if compromisable) ↔ **R
   "frame-ancestors": "'none'",
   "form-action": "'none'"
 },
-"freezePrototype": true
+"freezePrototype": false
 ```
 
 No remote origins: the renderer cannot reach the network at all; all network I/O happens in Rust. `wasm-unsafe-eval` and `blob:` workers exist for PDF.js; `unsafe-inline` styles for Radix positioning/dynamic widths.
@@ -90,3 +90,12 @@ No filesystem, shell, process, HTTP or SQL plugins are exposed. File imports ret
 ## 8. Accessibility as a safety property
 
 Status is never color-only; focus is always visible; destructive actions require confirmation naming the object, with archive as the reversible alternative.
+
+### `freezePrototype` disabled (2026-12-01, Phase 2)
+
+Tauri's `freezePrototype: true` froze `Object.prototype` and a bundled dependency failed at load with
+`TypeError: Cannot assign to read only property 'valueOf' of object '#<Object>'`, leaving production
+builds blank (only `tauri dev` had been exercised before). It is now `false`. Mitigations that remain:
+restrictive CSP with no remote scripts, no `eval`, least-privilege capabilities, typed IPC with backend
+validation, and untrusted content rendered as text or sanitized HTML. `src/boot-error.ts` now renders a
+readable startup error instead of a blank window if the app fails to load.

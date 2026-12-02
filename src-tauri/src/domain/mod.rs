@@ -4,6 +4,7 @@ pub mod chunking;
 pub mod clock;
 pub mod fts;
 pub mod intervals;
+pub mod mastery;
 pub mod scheduler;
 pub mod time;
 pub mod timer;

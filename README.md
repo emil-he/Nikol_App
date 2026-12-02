@@ -8,12 +8,23 @@ A local-first desktop study workspace: a course library with source-grounded tut
 
 ## Status
 
-| Phase | State |
+**Version 0.9.0 — release candidate.** All P0 phases (0–8) are implemented, plus Phase 9 stabilization. CI builds and tests on Windows and macOS runners on every push.
+
+| Area | State |
 |---|---|
-| 0 — Feasibility, ADRs, repo, CI, auth spikes | Complete (Google OAuth live test blocked on owner-created credentials; macOS CI not yet run) |
-| 1+ — Course library, timer, planner, documents, AI, practice, revision… | In progress |
+| Course library, timer, planner, documents, tutor, practice and grading, revision, cheat sheets, backup, analytics | Implemented and tested; verified in the Windows app |
+| macOS app | Built, ad-hoc signed and tested in CI; **real-Mac checks pending** ([docs/MAC_SMOKE_TEST.md](docs/MAC_SMOKE_TEST.md)) |
+| ChatGPT (Sign in with ChatGPT) | Verified with the standalone proof of concept; the in-app sign-in still needs a live run with the owner present |
+| Google Calendar | Implemented against a fake Google server; needs your own OAuth client to connect ([docs/CALENDAR_SYNC.md](docs/CALENDAR_SYNC.md)) |
 
 Details, evidence and blockers: [docs/DEVELOPMENT_PROGRESS.md](docs/DEVELOPMENT_PROGRESS.md).
+
+## Install
+
+Download the latest release from the repository's **Releases** page (or the `StudySpace-macos-universal` / `StudySpace-windows-x64` artifacts of a CI run). Each release lists SHA-256 checksums in `SHA256SUMS.txt`.
+
+- **macOS 12+ (Apple Silicon or Intel):** open `StudySpace-<version>-macos-universal.dmg`, drag StudySpace to Applications, then see the first-open steps below — the build is not notarized.
+- **Windows 10/11 x64:** run `StudySpace-<version>-windows-x64-setup.exe`. It installs for the current user only. SmartScreen may say "Windows protected your PC" for an unknown publisher: choose **More info → Run anyway**.
 
 ## Prerequisites
 
@@ -47,7 +58,14 @@ npm run tauri build -- --target universal-apple-darwin
 
 CI builds both on every push to `main` and uploads the `.dmg`/`.app` and the Windows installer as workflow artifacts ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 
-## Installing the macOS build (unsigned / ad-hoc)
+### Releasing
+
+1. Bump the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` (a test fails if they disagree).
+2. Tag and push: `git tag v0.9.0 && git push origin v0.9.0`.
+3. [.github/workflows/release.yml](.github/workflows/release.yml) re-runs the tests, checks the tag matches the version, builds the macOS universal `.dmg`/`.app.zip` and the Windows installer, and creates a **draft** GitHub release with checksums. Nothing is published until you review and publish the draft.
+4. Before publishing, run the [real-Mac smoke test](docs/MAC_SMOKE_TEST.md).
+
+## First open on macOS (unsigned / ad-hoc build)
 
 StudySpace is not notarized (no Apple Developer membership — see [ADR-0004](docs/adr/0004-macos-target-and-signing.md)). The first time you open it, macOS Gatekeeper will block it. Either:
 

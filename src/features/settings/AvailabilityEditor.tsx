@@ -7,7 +7,8 @@ import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { api } from "@/lib/ipc/api";
 import { isIpcError } from "@/lib/ipc/client";
-import { hhmmToMinutes, minutesToHHMM } from "@/lib/format";
+import { TimeInput } from "@/components/ui/time-input";
+import { Tooltip } from "@/components/ui/overlay";
 import type { AvailabilityKind, AvailabilityRule, AvailabilityRuleInput } from "@/lib/ipc/types";
 import { useTimezone } from "@/app/appStore";
 
@@ -32,8 +33,8 @@ function WeekdayToggles({ value, onChange }: { value: number; onChange: (v: numb
       {DAYS.map((d, i) => {
         const on = (value & (1 << i)) !== 0;
         return (
+          <Tooltip key={i} content={DAY_NAMES[i]!} side="top">
           <button
-            key={i}
             type="button"
             aria-pressed={on}
             aria-label={DAY_NAMES[i]}
@@ -48,6 +49,7 @@ function WeekdayToggles({ value, onChange }: { value: number; onChange: (v: numb
           >
             {d}
           </button>
+          </Tooltip>
         );
       })}
     </div>
@@ -62,6 +64,7 @@ function RuleRow({ rule, onSave, onDelete }: { rule: AvailabilityRuleInput & { i
     onSave(next);
   };
   const crosses = r.endMinute <= r.startMinute;
+  const ruleName = (r.label ?? "").trim() || KIND_LABELS[r.kind];
   return (
     <li className="flex flex-wrap items-center gap-2 py-2">
       <Select inputSize="sm" value={r.kind} onChange={(e) => commit({ ...r, kind: e.target.value as AvailabilityKind })} className="w-40" aria-label="Type">
@@ -72,28 +75,19 @@ function RuleRow({ rule, onSave, onDelete }: { rule: AvailabilityRuleInput & { i
         ))}
       </Select>
       <WeekdayToggles value={r.weekdays} onChange={(w) => commit({ ...r, weekdays: w })} />
-      <Input
+      <TimeInput
         inputSize="sm"
-        type="time"
-        aria-label="Start time"
-        className="w-[104px] tabular-nums"
-        value={minutesToHHMM(r.startMinute)}
-        onChange={(e) => {
-          const m = hhmmToMinutes(e.target.value);
-          if (m !== null && m < 1440) commit({ ...r, startMinute: m });
-        }}
+        aria-label={`${ruleName} start time`}
+        value={r.startMinute}
+        onCommit={(m) => m !== null && m < 1440 && commit({ ...r, startMinute: m })}
       />
       <span className="text-caption text-fg-tertiary">to</span>
-      <Input
+      <TimeInput
         inputSize="sm"
-        type="time"
-        aria-label="End time"
-        className="w-[104px] tabular-nums"
-        value={minutesToHHMM(r.endMinute)}
-        onChange={(e) => {
-          const m = hhmmToMinutes(e.target.value);
-          if (m !== null) commit({ ...r, endMinute: m === 0 ? 1440 : m });
-        }}
+        endOfDay
+        aria-label={`${ruleName} end time`}
+        value={r.endMinute}
+        onCommit={(m) => m !== null && commit({ ...r, endMinute: m === 0 ? 1440 : m })}
       />
       {crosses && (
         <span className="flex items-center gap-1 text-caption text-fg-tertiary">
@@ -102,7 +96,7 @@ function RuleRow({ rule, onSave, onDelete }: { rule: AvailabilityRuleInput & { i
       )}
       <Input inputSize="sm" value={r.label ?? ""} onChange={(e) => setR({ ...r, label: e.target.value })} onBlur={() => onSave(r)} placeholder="Label (optional)" aria-label="Label" className="w-40" />
       {onDelete && (
-        <Button size="icon-sm" variant="ghost" aria-label="Remove" onClick={onDelete} className="ml-auto">
+        <Button size="icon-sm" variant="ghost" aria-label={`Remove ${ruleName}${r.label?.trim() ? ` (${KIND_LABELS[r.kind].toLowerCase()})` : ""}`} onClick={onDelete} className="ml-auto">
           <Trash2 />
         </Button>
       )}

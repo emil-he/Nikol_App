@@ -58,14 +58,16 @@ No remote origins: the renderer cannot reach the network at all; all network I/O
 "windows": ["main"],
 "permissions": [
   "core:default",
-  "core:window:allow-start-dragging",
-  "core:window:allow-set-theme",
-  "core:window:allow-theme",
-  "dialog:allow-open", "dialog:allow-save", "dialog:allow-ask", "dialog:allow-confirm", "dialog:allow-message",
-  "notification:default",
-  "opener:allow-open-url"
+  "core:window:allow-start-dragging", "core:window:allow-set-theme", "core:window:allow-theme",
+  "core:window:allow-set-background-color",
+  "core:event:default",
+  "dialog:allow-open", "dialog:allow-save",
+  { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://*" }, { "url": "mailto:*" }] },
+  "opener:allow-reveal-item-in-dir"
 ]
 ```
+
+Phase 9 (2026-12-02) removed `dialog:allow-ask`, `dialog:allow-confirm`, `dialog:allow-message` and `notification:default`: nothing in the renderer used them.
 
 No filesystem, shell, process, HTTP or SQL plugins are exposed. File imports return paths from the native dialog to Rust commands, which copy and validate them.
 
@@ -99,14 +101,6 @@ builds blank (only `tauri dev` had been exercised before). It is now `false`. Mi
 restrictive CSP with no remote scripts, no `eval`, least-privilege capabilities, typed IPC with backend
 validation, and untrusted content rendered as text or sanitized HTML. `src/boot-error.ts` now renders a
 readable startup error instead of a blank window if the app fails to load.
-## 10. Phase 7 controls (cheat sheets, backup/restore)
-
-- **Rich text sanitization (defence in depth).** Cheat-sheet HTML is sanitized on every write by `domain/rich_text.rs` (own allowlist tokenizer; no sanitizer crate is approved): allowed tags `p br strong b em i u s code pre blockquote ul ol li h2 h3 h4 a span div hr`; attributes only `a[href]` (http/https/mailto after stripping control/whitespace characters and decoding entities) and math `data-type`/`data-latex` on `span`/`div`; `script style iframe object embed svg math template noscript textarea …` are dropped *with their content*; unknown tags are dropped but their text kept and escaped; attribute values are re-escaped; output is re-balanced. Tests cover script/on*/`javascript:` (incl. entity-obfuscated)/`data:`/svg/iframe/attribute break-out. The renderer sanitizes again with a private DOMPurify instance (same allowlist) and renders math with KaTeX (`trust: false`).
-- **Placeholder entries never leak answers.** Drafts are built server-side; a question-only placeholder contains just the question text. Saving an answer-bearing entry (`correct_answer`) for a question is refused unless the answer was revealed (attempt becomes assisted) or an attempt was submitted.
-- **CSP `style-src` injection disabled** (`app.security.dangerousDisableAssetCspModification: ["style-src"]`). Tauri otherwise appends hashes for inline `<style>` blocks (index.html has one to prevent the launch flash); a hash makes browsers ignore `'unsafe-inline'`, which silently blocked `style` attributes inserted via `innerHTML` — KaTeX positions fractions/sub-scripts that way, so all math rendered as overlapping glyphs. Script injection protection (`script-src` nonces/hashes) is untouched. Exposure is unchanged: `style-src 'unsafe-inline'` was already the intended policy, and both sanitizers (Rust allowlist and DOMPurify) strip `style` attributes from any user- or model-supplied HTML.
-- **Markdown export** escapes Markdown syntax in text and link targets; files are written to the user-chosen path via temp file + rename.
-- **Backups contain no credentials** (see DATABASE_SCHEMA §5). **Restore** treats the archive as untrusted: allowlisted names, zip-slip and link rejection, size limits, manifest SHA-256 verification, SQLite integrity check, schema-version guard, explicit two-step confirmation, pre-restore copy and rollback.
-
 ## 9. Phase 5 controls (documents and AI)
 
 | Threat | Control | Where |
@@ -125,7 +119,15 @@ readable startup error instead of a blank window if the app fails to load.
 | External link opening | `opener:allow-open-url` scoped to `https://*` and `mailto:*`; the only link opened programmatically is the ChatGPT "Manage usage" page | `capabilities/default.json` |
 
 
-## 10. Google Calendar (Phase 4)
+## 10. Phase 7 controls (cheat sheets, backup/restore)
+
+- **Rich text sanitization (defence in depth).** Cheat-sheet HTML is sanitized on every write by `domain/rich_text.rs` (own allowlist tokenizer; no sanitizer crate is approved): allowed tags `p br strong b em i u s code pre blockquote ul ol li h2 h3 h4 a span div hr`; attributes only `a[href]` (http/https/mailto after stripping control/whitespace characters and decoding entities) and math `data-type`/`data-latex` on `span`/`div`; `script style iframe object embed svg math template noscript textarea …` are dropped *with their content*; unknown tags are dropped but their text kept and escaped; attribute values are re-escaped; output is re-balanced. Tests cover script/on*/`javascript:` (incl. entity-obfuscated)/`data:`/svg/iframe/attribute break-out. The renderer sanitizes again with a private DOMPurify instance (same allowlist) and renders math with KaTeX (`trust: false`).
+- **Placeholder entries never leak answers.** Drafts are built server-side; a question-only placeholder contains just the question text. Saving an answer-bearing entry (`correct_answer`) for a question is refused unless the answer was revealed (attempt becomes assisted) or an attempt was submitted.
+- **CSP `style-src` injection disabled** (`app.security.dangerousDisableAssetCspModification: ["style-src"]`). Tauri otherwise appends hashes for inline `<style>` blocks (index.html has one to prevent the launch flash); a hash makes browsers ignore `'unsafe-inline'`, which silently blocked `style` attributes inserted via `innerHTML` — KaTeX positions fractions/sub-scripts that way, so all math rendered as overlapping glyphs. Script injection protection (`script-src` nonces/hashes) is untouched. Exposure is unchanged: `style-src 'unsafe-inline'` was already the intended policy, and both sanitizers (Rust allowlist and DOMPurify) strip `style` attributes from any user- or model-supplied HTML.
+- **Markdown export** escapes Markdown syntax in text and link targets; files are written to the user-chosen path via temp file + rename.
+- **Backups contain no credentials** (see DATABASE_SCHEMA §5). **Restore** treats the archive as untrusted: allowlisted names, zip-slip and link rejection, size limits, manifest SHA-256 verification, SQLite integrity check, schema-version guard, explicit two-step confirmation, pre-restore copy and rollback.
+
+## 11. Google Calendar (Phase 4)
 
 - **Least privilege:** scopes `calendar.calendarlist.readonly` + `calendar.events.readonly` (+ `openid email`); no write scope. A grant missing either calendar scope is revoked and rejected.
 - **OAuth:** system browser; loopback listener bound to `127.0.0.1` only, random port, `state` check, PKCE S256, 10-minute timeout, user cancel. The ID token is used only to label the account (issuer and audience checked).
@@ -133,3 +135,41 @@ readable startup error instead of a blank window if the app fails to load.
 - **Minimal data:** cached events keep times, status, transparency, own response and (unless privacy mode is on) the title. No descriptions, locations or attendees.
 - **No remote writes:** StudySpace never modifies Google data; disconnect revokes locally held tokens and optionally purges the local cache.
 - **Dev overrides** (`STUDYSPACE_GOOGLE_*`) are compiled in but only honoured when `cfg!(debug_assertions)`.
+
+## 12. Phase 9 security audit (2026-12-02)
+
+Scope: spec §16 against main @ dfbed24 plus the Phase 9 branch. Method: config review, code reading (grep of every `tracing` call, env override, export writer and IPC status DTO), automated tests added in this phase, `npm audit`. Some findings belong to the independent review and are fixed on its branch, not here.
+
+| ID | Area | Finding | Status |
+|---|---|---|---|
+| S9-1 | Capabilities | `dialog:allow-ask/confirm/message` and `notification:default` granted but unused. | **Fixed** — removed (least privilege). |
+| S9-2 | Capabilities | `opener:allow-reveal-item-in-dir` has no path scope; the renderer can ask Finder/Explorer to reveal any path. Reveal only, never open or execute. | Accepted (low). Used for "Show in Finder" after a backup. |
+| S9-3 | CSP | `script-src 'self' 'wasm-unsafe-eval'` (PDF.js decoders); `style-src 'unsafe-inline'` with `dangerousDisableAssetCspModification: ["style-src"]` (see §10, R16). `connect-src` is IPC only; network calls happen in Rust. `object-src`, `base-uri`, `frame-ancestors`, `form-action` all `'none'`. | Accepted; re-reviewed. |
+| S9-4 | Secrets in IPC | Status DTOs returned to the renderer could leak tokens or registration IDs. | **Verified + guarded** — `tests/phase9_safety.rs` serializes `ai_status` and `calendar_status` with secrets present in the DB/vault and asserts no token-like keys or values; the Google client ID is shown only as a 12-character hint; the issued ChatGPT client ID and host ID never leave Rust. |
+| S9-5 | Logs | Logs could contain tokens or private excerpts. | **Verified** — all 18 `tracing` calls reviewed. They log paths, migration versions, error messages built from status codes and validator field names, and `reqwest` errors via `without_url()`. No tokens, auth headers, answer text, document excerpts or calendar text. `TokenSet` has a redacting `Debug`. |
+| S9-6 | Env overrides | Endpoint overrides could redirect OAuth in release builds. | **Verified** — `STUDYSPACE_GOOGLE_AUTH_BASE`, `STUDYSPACE_GOOGLE_API_BASE`, `STUDYSPACE_GOOGLE_CLIENT_ID/SECRET` are honoured only under `cfg!(debug_assertions)`. `STUDYSPACE_DATA_DIR` works in all builds (data location only, used for testing and owner smoke tests). ChatGPT endpoints have no env override. |
+| S9-7 | CSV exports | Formula injection in time-log and revision CSV. | **Verified** — both use `time_analytics::csv_cell` (prefixes `= + - @ TAB CR`, RFC 4180 quoting), with unit tests in each service. |
+| S9-8 | Paths and archives | Managed-path traversal and zip-slip. | **Verified** — `platform::files::resolve_managed` rejects absolute and `..` paths (tested); backup restore rejects zip-slip, absolute paths and tampered hashes (Phase 7 tests). |
+| S9-9 | Renderer-supplied file paths (L3) | Backup and import commands accept paths from the renderer. | **Fixed in review-fixes branch** (independent review). |
+| S9-10 | 401 handling (M6) | A 401 from the AI API was not followed by a token refresh. | **Fixed in review-fixes branch**. |
+| S9-11 | Token rotation persistence (M7) | Rotated refresh tokens might not be persisted atomically in all paths. | **Fixed in review-fixes branch**. |
+| S9-12 | Dependencies | `npm audit --omit=dev`: **0 vulnerabilities**; `npm audit` (incl. dev): **0**. `cargo audit` is not installed (not on the approved tool list). | Recommendation: add `cargo audit` (or `cargo deny`) to CI after owner approval. |
+| S9-13 | Crash safety | A kill during a write or migration could corrupt data. | **Verified** — `tests/phase9_safety.rs` aborts a child process mid-transaction and mid-migration (real `abort()`, OS releases locks); reopening loses only the uncommitted work, completes the migration once and passes `PRAGMA integrity_check`. |
+
+### Destructive actions: confirmation and recovery
+
+| Action | Confirmation | Recovery |
+|---|---|---|
+| Delete course permanently | Dialog previews dependent records; requires typing the course code | None after commit (intended). Archive is offered first and is fully reversible; time logs are kept as uncategorized. |
+| Archive course / chapter | None (non-destructive) | Restore; toast offers Undo. |
+| Remove topic from inventory | None (soft delete via `archived_at`) | Data retained; not shown in the UI yet (future: restore list). |
+| Remove document | None (soft delete) | Toast offers Undo; history and citations kept. |
+| Delete document permanently (purge) | Confirmation dialog | None after confirm (intended); citations show "Source unavailable". |
+| Discard timer session | Confirmation dialog | None after confirm (intended). |
+| Delete / edit a saved session | Edit panel; audit row kept | Every edit appends to `session_audit`. |
+| Cheat-sheet edits | Esc/Cancel ask before discarding; leaving the page asks (Phase 9 guard) | Edited entries keep `edit_version`; merges are previewed first. |
+| Disconnect ChatGPT / Google | Google: dialog with optional "delete cached events" | Reconnect; remote data is never deleted. |
+| Restore backup | Inspect summary + destructive confirmation naming the action | Pre-restore copy in `backups/pre-restore-<ts>/`; automatic rollback on failure. |
+| Apply plan / replan | Preview with diff; stale previews rejected | Undo restores the prior future plan; history is never modified. |
+| Database migration | Automatic | Pre-migration backup via the SQLite backup API; newer schemas refused. |
+

@@ -69,6 +69,7 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     // Agent worktrees live under .claude/; never pick up their tests.
     exclude: ["**/node_modules/**", "**/dist/**", "**/.claude/**", "src-tauri/**"],
-    css: false,
+    // Only the design tokens are loaded (as raw text) for the contrast/consistency test.
+    css: { include: [/styles[\\/]tokens\.css/] },
   },
 });

@@ -14,10 +14,6 @@
     "core:event:default",
     "dialog:allow-open",
     "dialog:allow-save",
-    "dialog:allow-ask",
-    "dialog:allow-confirm",
-    "dialog:allow-message",
-    "notification:default",
     {
       "identifier": "opener:allow-open-url",
       "allow": [

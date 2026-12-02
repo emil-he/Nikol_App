@@ -84,6 +84,27 @@ export function choiceIndexForKey(key: string, count: number): number | null {
   return idx >= 0 && idx < count ? idx : null;
 }
 
+/** Plain-language copy for a grading failure, by IPC error code (design review P1-3). */
+export function gradingErrorCopy(code: string | null | undefined, fallback?: string | null): { text: string; connect: boolean } {
+  switch (code) {
+    case "auth_required":
+      return { text: "Sign in to ChatGPT again to grade this answer.", connect: true };
+    case "permission_denied":
+    case "not_eligible":
+      return { text: "ChatGPT plan usage isn't available for this account, so this answer couldn't be graded.", connect: true };
+    case "offline":
+      return { text: "You seem to be offline. Grading needs a connection to ChatGPT.", connect: false };
+    case "quota_exhausted":
+      return { text: "Your ChatGPT usage limit has been reached. Try again later.", connect: false };
+    case "cancelled":
+      return { text: "Grading was cancelled.", connect: false };
+    case "provider_error":
+      return { text: fallback || "The grader returned something StudySpace couldn't use.", connect: false };
+    default:
+      return { text: fallback || "Something went wrong while grading.", connect: false };
+  }
+}
+
 export function wordCount(s: string): number {
   const t = s.trim();
   return t ? t.split(/\s+/).length : 0;

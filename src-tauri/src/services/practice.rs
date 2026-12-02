@@ -988,7 +988,8 @@ fn local_grade(c: &Connection, a: &AttemptCtx) -> AppResult<Graded> {
             missing_elements: vec![],
             feedback,
             correct_answer,
-            simple_explanation: q.rationale.clone(),
+            // Demo rationales are provenance text, not explanations.
+            simple_explanation: if q.origin == "demo" { String::new() } else { q.rationale.clone() },
             example: String::new(),
             sources: srcs,
             suggested_follow_up: None,
@@ -1021,7 +1022,8 @@ pub async fn evaluate(db: &Db, clock: &dyn Clock, provider: Provider, attempt_id
     match graded {
         Ok(g) => db.tx(|tx| finish(tx, clock, attempt_id, &a, g)),
         Err(e) => {
-            let (code, msg) = (format!("{:?}", e.code).to_lowercase(), e.message.clone());
+            let code = serde_json::to_value(e.code).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "provider_error".into());
+            let msg = e.message.clone();
             db.with(|c| {
                 let now = clock.now_ms();
                 let status = if e.code == ErrorCode::Cancelled { "cancelled" } else { "failed" };

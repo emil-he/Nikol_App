@@ -4,7 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { InlineNote, ProvenanceChip, StatusChip } from "@/components/ui/status";
 import { cn } from "@/lib/cn";
-import { ATTEMPT_LABELS, type AttemptResult, type ChoiceView, type RubricResultView } from "@/lib/ipc/practice";
+import { ATTEMPT_LABELS, type AttemptResult, type ChoiceView, type RubricResultView, type TopicRef } from "@/lib/ipc/practice";
+import { MASTERY } from "@/components/ui/status";
+
+const DEMO_ROW_NOTE = "Demo grading: compares key words in your answer with the rubric. It is not a real assessment.";
 import { SourceChip } from "@/features/documents/SourceChip";
 import { MathParagraphs, MathText } from "./MathText";
 import { effectiveScore, formatPoints } from "./practiceState";
@@ -15,7 +18,7 @@ const VERDICT = {
   missing: { Icon: CircleX, label: "Missing", cls: "text-danger-fg" },
 } as const;
 
-function RubricRow({ r }: { r: RubricResultView }) {
+function RubricRow({ r, demo }: { r: RubricResultView; demo: boolean }) {
   const v = VERDICT[r.verdict];
   const shown = r.correctedPoints ?? r.awardedPoints;
   return (
@@ -34,7 +37,7 @@ function RubricRow({ r }: { r: RubricResultView }) {
         {r.evidenceFromAnswer.trim() && (
           <blockquote className="mt-1.5 border-l-2 border-line-strong bg-inset px-3 py-1.5 text-body text-fg-secondary">“{r.evidenceFromAnswer}”</blockquote>
         )}
-        {r.explanation.trim() && <p className="mt-1 text-body text-fg-secondary">{r.explanation}</p>}
+        {r.explanation.trim() && !(demo && r.explanation === DEMO_ROW_NOTE) && <p className="mt-1 text-body text-fg-secondary">{r.explanation}</p>}
       </div>
     </li>
   );
@@ -103,7 +106,9 @@ export function FeedbackPanel({
   disputeBusy,
   followUpBusy,
   isFollowUp,
+  topics,
 }: {
+  topics: TopicRef[];
   result: AttemptResult;
   maxPoints: number;
   choices: ChoiceView[];
@@ -124,22 +129,30 @@ export function FeedbackPanel({
   const anyMissing = ev.rubricResults.some((r) => r.verdict !== "awarded");
 
   React.useEffect(() => {
-    headingRef.current?.focus({ preventScroll: false });
-    headingRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    const h = headingRef.current;
+    if (!h) return;
+    h.focus({ preventScroll: true });
+    // Scroll only the practice column (scrollIntoView would also scroll the window chrome).
+    const scroller = h.closest<HTMLElement>("[data-practice-scroll]");
+    if (scroller) {
+      const anchor = h.closest("section") ?? h;
+      const top = anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 12;
+      scroller.scrollTo({ top, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }
   }, [a.id]);
 
   const correctChoices = choices.filter((c) => ev.correctChoiceIds.includes(c.id));
 
   return (
     <section aria-label="Feedback" className="rounded-lg border border-line bg-surface px-7 py-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 ref={headingRef} tabIndex={-1} className="font-display text-stat tabular-nums text-fg focus:outline-none">
+      <div className="flex flex-wrap items-baseline gap-3">
+        <h2 ref={headingRef} tabIndex={-1} className="font-display text-stat tabular-nums text-fg focus:outline-none focus-visible:outline-none">
           {formatPoints(score)} <span className="text-title-3 font-semibold text-fg-secondary">/ {formatPoints(maxPoints)} pts</span>
         </h2>
-        <StatusChip status={result.questionStatus} />
-        <ProvenanceChip kind={a.independent ? "independent" : "assisted"} label={ATTEMPT_LABELS[a.attemptType]} />
-        {ev.isDemo && <ProvenanceChip kind="demo" label="Demo grading" />}
-        {!ev.isDemo && ev.provider === "chatgpt_plan" && <ProvenanceChip kind="generated" label={ev.model ?? "Graded by ChatGPT"} />}
+        {a.independent && <StatusChip status={result.questionStatus} className="self-center" />}
+        <ProvenanceChip kind={a.independent ? "independent" : "assisted"} label={ATTEMPT_LABELS[a.attemptType]} className="self-center" />
+        {ev.isDemo && <ProvenanceChip kind="demo" label="Demo grading" className="self-center" />}
+        {!ev.isDemo && ev.provider === "chatgpt_plan" && <ProvenanceChip kind="generated" label={ev.model ?? "Graded by ChatGPT"} className="self-center" />}
       </div>
       {corrected && (
         <div className="mt-2">
@@ -154,11 +167,20 @@ export function FeedbackPanel({
           )}
         </div>
       )}
-      {!a.independent && a.attemptType !== "i_dont_know" && (
+      {a.independent ? (
+        topics.length > 0 && (
+          <p className="mt-2 text-caption font-normal text-fg-tertiary">
+            This question: {MASTERY[result.questionStatus].label}
+            {topics.map((t) => ` · Topic “${t.title}”: ${t.ambiguous && t.status === "not_tested" ? "Ambiguous" : MASTERY[t.status].label}`).join("")}
+          </p>
+        )
+      ) : (
         <InlineNote tone="warning" className="mt-2">
-          Assisted attempts don't count toward mastery.
+          Assisted attempts don't change mastery.
+          {topics.length > 0 && ` ${topics.map((t) => `“${t.title}” stays ${MASTERY[t.status].label}`).join("; ")}.`}
         </InlineNote>
       )}
+      {ev.isDemo && <p className="mt-2 text-caption font-normal text-fg-tertiary">{DEMO_ROW_NOTE}</p>}
       {ev.confidence === "low" && !ev.isDemo && (
         <p className="mt-2 flex items-center gap-1.5 text-caption font-normal text-info-fg">
           <Info className="size-3" aria-hidden /> Grader confidence: low — check the rubric and correct the grade if needed.
@@ -170,7 +192,7 @@ export function FeedbackPanel({
         <h3 className="text-title-3 text-fg">Rubric</h3>
         <ul className="mt-3 divide-y divide-line-subtle">
           {ev.rubricResults.map((r) => (
-            <RubricRow key={r.rubricItemId} r={r} />
+            <RubricRow key={r.rubricItemId} r={r} demo={ev.isDemo} />
           ))}
         </ul>
         {ev.missingElements.length > 0 && (
@@ -201,10 +223,10 @@ export function FeedbackPanel({
             <MathParagraphs text={ev.correctAnswer || "—"} className="mt-2 font-serif text-reading text-fg" />
           )}
         </div>
-        {(ev.simpleExplanation || ev.rationale) && (
+        {ev.simpleExplanation.trim() && (
           <div>
             <h3 className="text-callout font-semibold text-fg">In simple terms</h3>
-            <MathParagraphs text={ev.simpleExplanation || ev.rationale} className="mt-1 text-body-lg text-fg-secondary" />
+            <MathParagraphs text={ev.simpleExplanation} className="mt-1 text-body-lg text-fg-secondary" />
           </div>
         )}
         {ev.example && (

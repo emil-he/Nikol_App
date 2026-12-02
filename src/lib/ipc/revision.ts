@@ -55,6 +55,7 @@ export interface RevisionFilter {
 export interface Workload {
   openItems: number;
   dueNow: number;
+  undated: number;
   overdue: number;
   dueNext7Days: number;
   estimatedMinutes: number;

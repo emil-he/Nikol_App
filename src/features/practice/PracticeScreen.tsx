@@ -1,4 +1,5 @@
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -32,7 +33,7 @@ import { matchesShortcut, shortcutLabel } from "@/lib/platform";
 import { AddToCheatSheetButton } from "@/features/cheatsheets/AddToCheatSheet";
 import { FeedbackPanel } from "./FeedbackPanel";
 import { MathText } from "./MathText";
-import { canSubmit, choiceIndexForKey, isEditable, progressSegments, roundProgressText, wordCount } from "./practiceState";
+import { canSubmit, choiceIndexForKey, gradingErrorCopy, isEditable, progressSegments, roundProgressText, wordCount } from "./practiceState";
 
 const POLICY = {
   strict: { Icon: ShieldCheck, label: "Strict sources" },
@@ -99,7 +100,7 @@ export function PracticeScreen() {
         onExit={exit}
         onJump={async (qid) => setSession(await practiceApi.goto(roundId, qid))}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto" data-practice-scroll>
         <div className="mx-auto w-full max-w-[680px] px-6 pb-12 pt-6">
           {s.current ? (
             <QuestionView key={s.current.questionId} session={s} q={s.current} setCurrent={setCurrent} setSession={setSession} refreshProgress={refreshProgress} />
@@ -108,6 +109,8 @@ export function PracticeScreen() {
           )}
         </div>
       </div>
+      {/* Action bar slot: pinned to the bottom of the content area (design §6.10). */}
+      <div id="practice-actions" className="shrink-0" />
     </div>
   );
 }
@@ -185,14 +188,24 @@ function QuestionView({
   const [savedAt, setSavedAt] = React.useState<number | null>(q.draftSavedAt);
   const [flagged, setFlagged] = React.useState(q.flagged);
   const [idkOpen, setIdkOpen] = React.useState(false);
+  const [hintConfirm, setHintConfirm] = React.useState(false);
+  const skipHintConfirm = React.useMemo(() => {
+    try {
+      return sessionStorage.getItem(`hint-ok:${q.roundId}`) === "1";
+    } catch {
+      return false;
+    }
+  }, [q.roundId]);
+  const navigate = useNavigate();
   const [submitError, setSubmitError] = React.useState<unknown>(null);
   const submitRid = React.useRef<string | null>(null);
   const textRef = React.useRef<HTMLTextAreaElement>(null);
   const cheatRef = React.useRef<HTMLDivElement>(null);
-  const editable = isEditable(q.state);
+  const failed = !!q.pendingAttempt && (q.pendingAttempt.status === "failed" || q.pendingAttempt.status === "cancelled");
+  // A durable failed attempt locks the answer: Retry grades exactly what was stored (review P1-2).
+  const editable = isEditable(q.state) && !q.pendingAttempt;
   const evaluated = !!q.result;
   const evaluating = q.state === "evaluating" || q.pendingAttempt?.status === "evaluating";
-  const failed = q.pendingAttempt && (q.pendingAttempt.status === "failed" || q.pendingAttempt.status === "cancelled");
   const assisted = q.hintUsed || q.answerRevealed || q.correction || !!q.followUpOf;
 
   React.useEffect(() => setFlagged(q.flagged), [q.flagged]);
@@ -254,6 +267,17 @@ function QuestionView({
     mutationFn: () => practiceApi.cancelEvaluation(q.pendingAttempt?.id ?? ""),
     onSuccess: async () => setCurrent(await practiceApi.goto(q.roundId, q.questionId).then((s) => s.current!)),
   });
+  const editAndResubmit = useMutation({
+    mutationFn: () => practiceApi.cancelEvaluation(q.pendingAttempt!.id),
+    onSuccess: async () => {
+      setSubmitError(null);
+      const next = await practiceApi.goto(q.roundId, q.questionId).then((s) => s.current!);
+      setAnswer(next.draftAnswer);
+      setChoiceIds(next.draftChoiceIds);
+      setCurrent(next);
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
   const hint = useMutation({ mutationFn: () => practiceApi.hint(q.roundId, q.questionId), onSuccess: setCurrent, onError: (e) => toast.error(errMsg(e)) });
   const next = useMutation({ mutationFn: () => practiceApi.next(q.roundId), onSuccess: setSession, onError: (e) => toast.error(errMsg(e)) });
   const skip = useMutation({ mutationFn: () => practiceApi.skip(q.roundId, q.questionId), onSuccess: setSession, onError: (e) => toast.error(errMsg(e)) });
@@ -289,6 +313,7 @@ function QuestionView({
       if (matchesShortcut(e, "mod+enter")) {
         e.preventDefault();
         if (evaluated && !next.isPending) next.mutate();
+        else if (q.pendingAttempt?.status === "failed" && !retry.isPending) retry.mutate();
         else if (canSend) submit.mutate(false);
         return;
       }
@@ -350,13 +375,56 @@ function QuestionView({
           {q.isDemo && <ProvenanceChip kind="demo" />}
           {editable && !q.hintUsed && (
             <Tooltip content="Using a hint makes this attempt assisted">
-              <Button variant="ghost" size="sm" icon={<Lightbulb />} className="ml-auto" onClick={() => hint.mutate()} loading={hint.isPending}>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<Lightbulb />}
+                className="ml-auto"
+                onClick={() => (skipHintConfirm ? hint.mutate() : setHintConfirm(true))}
+                loading={hint.isPending}
+                aria-expanded={hintConfirm}
+              >
                 Hint
               </Button>
             </Tooltip>
           )}
         </div>
-        <h1 id="question-prompt" className="mt-4 max-w-[68ch] font-serif text-question text-fg">
+        {hintConfirm && editable && !q.hintUsed && (
+          <div role="group" aria-label="Confirm hint" className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-warning-border bg-warning-bg px-3 py-2">
+            <TriangleAlert className="size-3.5 shrink-0 text-warning-fg" aria-hidden />
+            <span className="text-callout text-fg">Show a hint? This attempt will count as assisted.</span>
+            <label className="ml-auto flex items-center gap-1.5 text-caption text-fg-secondary">
+              <input
+                type="checkbox"
+                className="size-3.5 accent-[var(--accent)]"
+                onChange={(e) => {
+                  try {
+                    if (e.target.checked) sessionStorage.setItem(`hint-ok:${q.roundId}`, "1");
+                    else sessionStorage.removeItem(`hint-ok:${q.roundId}`);
+                  } catch {
+                    /* per-viewer convenience only */
+                  }
+                }}
+              />
+              Don't ask again this round
+            </label>
+            <Button size="sm" variant="ghost" onClick={() => setHintConfirm(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              autoFocus
+              onClick={() => {
+                setHintConfirm(false);
+                hint.mutate();
+              }}
+            >
+              Show hint
+            </Button>
+          </div>
+        )}
+        <h1 id="question-prompt" className="mt-4 max-w-[68ch] font-serif text-question font-normal text-fg">
           <MathText text={q.text} />
         </h1>
         {q.hintText && (
@@ -436,13 +504,16 @@ function QuestionView({
                 }}
                 aria-label="Your answer"
                 placeholder="Write your answer in your own words…"
+                autoCorrect={q.qtype === "calculation" ? "off" : undefined}
+                spellCheck={q.qtype === "calculation" ? false : undefined}
+                autoCapitalize={q.qtype === "calculation" ? "off" : undefined}
                 className="block min-h-40 w-full resize-y rounded-lg border border-line-strong bg-surface px-3.5 py-3 text-body-lg text-fg placeholder:text-fg-tertiary focus:border-accent focus-visible:outline-[3px] focus-visible:outline-offset-0 focus-visible:outline-[var(--focus-halo)]"
                 style={{ maxHeight: 480 }}
               />
               <span className="pointer-events-none absolute bottom-2 right-3 text-caption font-normal tabular-nums text-fg-tertiary">{words} words</span>
             </div>
           ) : (
-            <div className="whitespace-pre-wrap rounded-lg bg-inset px-3.5 py-3 text-body-lg text-fg" aria-label="Your answer">
+            <div className="whitespace-pre-wrap rounded-lg bg-inset px-3.5 py-3 text-body-lg text-fg" aria-label="Your answer" aria-readonly="true" role="textbox">
               {q.result?.attempt.answerText || q.pendingAttempt?.answerText || answer || <span className="text-fg-tertiary">No answer (I don't know)</span>}
             </div>
           )}
@@ -462,22 +533,26 @@ function QuestionView({
             )}
           </div>
         )}
-        {(!!failed || !!submitError) && !evaluating && !submit.isPending && !retry.isPending && (
-          <Banner
-            tone="danger"
-            className="mt-3"
-            title="This answer couldn't be graded"
-            actions={
-              q.pendingAttempt && q.pendingAttempt.status === "failed" ? (
-                <Button size="sm" variant="secondary" onClick={() => retry.mutate()}>
-                  Retry
-                </Button>
-              ) : undefined
-            }
-          >
-            {(submitError ? errMsg(submitError) : null) || q.pendingAttempt?.errorMessage || "Something went wrong."} No grade was recorded{q.pendingAttempt?.status === "failed" ? "; your answer is saved." : "."}
-          </Banner>
-        )}
+        {(failed || !!submitError) && !evaluating && !submit.isPending && !retry.isPending && (() => {
+          const code = submitError && isIpcError(submitError) ? submitError.code : q.pendingAttempt?.errorCode;
+          const copy = gradingErrorCopy(code, submitError ? errMsg(submitError) : q.pendingAttempt?.errorMessage);
+          return (
+            <Banner
+              tone="danger"
+              className="mt-3"
+              title="This answer couldn't be graded"
+              actions={
+                copy.connect ? (
+                  <Button size="sm" variant="secondary" onClick={() => navigate("/settings")}>
+                    Connect ChatGPT
+                  </Button>
+                ) : undefined
+              }
+            >
+              {copy.text} No grade was recorded{q.pendingAttempt ? "; your answer is saved." : "."}
+            </Banner>
+          );
+        })()}
       </article>
 
       {q.result && (
@@ -487,6 +562,7 @@ function QuestionView({
             maxPoints={q.maxPoints}
             choices={q.choices}
             isFollowUp={!!q.followUpOf}
+            topics={q.topics}
             onFollowUp={() => followUp.mutate()}
             followUpBusy={followUp.isPending}
             onTryAgain={() => tryAgain.mutate()}
@@ -496,8 +572,9 @@ function QuestionView({
         </div>
       )}
 
-      {/* Sticky action bar: the left group is visible in every state (design §6.10). */}
-      <div className="sticky bottom-0 -mx-6 mt-6 flex h-16 items-center gap-2 border-t border-line-subtle bg-window px-6">
+      {/* Action bar: the left group is visible in every state (design §6.10). */}
+      <ActionBarPortal>
+      <div className="mx-auto flex h-16 w-full max-w-[680px] items-center gap-2 px-6">
         <Tooltip content={`${flagged ? "Remove revision flag" : "Mark for revision"} (${shortcutLabel("mod+shift+r")})`} side="top">
           <Button
             variant="secondary"
@@ -528,13 +605,24 @@ function QuestionView({
           />
         </div>
         <div className="ml-auto flex items-center gap-2">
-          {evaluated ? (
+          {q.pendingAttempt?.status === "failed" ? (
+            <>
+              <Tooltip content="Your saved answer will be replaced" side="top">
+                <Button variant="ghost" onClick={() => editAndResubmit.mutate()} loading={editAndResubmit.isPending}>
+                  Edit and resubmit
+                </Button>
+              </Tooltip>
+              <Button variant="primary" onClick={() => retry.mutate()} loading={retry.isPending}>
+                Retry grading <Kbd className="ml-1 bg-white/15 text-accent-fg">{shortcutLabel("mod+enter")}</Kbd>
+              </Button>
+            </>
+          ) : evaluated ? (
             <Button variant="primary" onClick={() => next.mutate()} loading={next.isPending}>
               Next question <Kbd className="ml-1 bg-white/15 text-accent-fg">{shortcutLabel("mod+enter")}</Kbd>
             </Button>
           ) : (
             <>
-              <Button variant="ghost" icon={<SkipForward />} onClick={() => skip.mutate()} disabled={evaluating || submit.isPending}>
+              <Button variant="ghost" icon={<SkipForward />} onClick={() => skip.mutate()} disabled={evaluating || submit.isPending || !!q.pendingAttempt}>
                 Skip
               </Button>
               <Popover open={idkOpen} onOpenChange={setIdkOpen}>
@@ -565,12 +653,13 @@ function QuestionView({
                 </PopoverContent>
               </Popover>
               <Button variant="primary" disabled={!canSend} loading={submit.isPending} onClick={() => submit.mutate(false)}>
-                Submit <Kbd className="ml-1 bg-white/15 text-accent-fg">{shortcutLabel("mod+enter")}</Kbd>
+                Submit <Kbd className={cn("ml-1", canSend ? "bg-white/15 text-accent-fg" : "bg-transparent text-fg-disabled")}>{shortcutLabel("mod+enter")}</Kbd>
               </Button>
             </>
           )}
         </div>
       </div>
+      </ActionBarPortal>
       {!evaluated && editable && q.qtype === "mcq" && (
         <p className="mt-2 flex items-center gap-1.5 text-caption font-normal text-fg-tertiary">
           <Info className="size-3" aria-hidden /> Press A–{q.choices[q.choices.length - 1]?.key ?? "D"} or 1–{q.choices.length} to choose an option.
@@ -578,6 +667,14 @@ function QuestionView({
       )}
     </>
   );
+}
+
+/** Renders children into the pinned action-bar slot below the scroll area. */
+function ActionBarPortal({ children }: { children: React.ReactNode }) {
+  const [el, setEl] = React.useState<HTMLElement | null>(null);
+  React.useLayoutEffect(() => setEl(document.getElementById("practice-actions")), []);
+  if (!el) return null;
+  return createPortal(<div className="border-t border-line-subtle bg-window">{children}</div>, el);
 }
 
 function RoundComplete({ session: s, onBack }: { session: PracticeSession; onBack: () => void }) {
@@ -605,7 +702,7 @@ function RoundComplete({ session: s, onBack }: { session: PracticeSession; onBac
         </Button>
         {s.round.total > 0 && (
           <Button variant="primary" onClick={() => mixed.mutate()} loading={mixed.isPending}>
-            Practise weak topics
+            Practice weak topics
           </Button>
         )}
       </div>

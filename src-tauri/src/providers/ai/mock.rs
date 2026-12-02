@@ -186,7 +186,7 @@ impl MockProvider {
             }
             let mut q = GeneratedQuestion {
                 schema_version: SCHEMA_VERSION,
-                question_text: format!("In your own words, explain the idea that begins “{lead} …” ({}, {}).", e.document_name, if e.page_label.is_empty() { "text".to_string() } else { format!("p. {}", e.page_label) }),
+                question_text: format!("In your own words, explain the idea that begins “{lead} …”."),
                 qtype: "written".into(),
                 topic_ids,
                 difficulty: 2,
@@ -256,12 +256,13 @@ impl MockProvider {
                 explanation: "Demo grading: compares key words in your answer with the rubric. It is not a real assessment.".into(),
             });
         }
-        let correct = req.rubric.iter().map(|r| r.expected.clone()).collect::<Vec<_>>().join(" ");
+        // The second demo rubric item ("Uses the course's own terms …") is a marking criterion, not part of the answer.
+        let correct = req.rubric.iter().filter(|r| !r.expected.starts_with("Uses the course's own terms")).map(|r| r.expected.clone()).collect::<Vec<_>>().join(" ");
         let draft = EvaluationDraft {
             schema_version: SCHEMA_VERSION,
             rubric_results: results,
             missing_elements: vec![],
-            feedback: if missing.is_empty() { "Demo: your answer mentions the key terms of every rubric item.".into() } else { format!("Demo: {} rubric item(s) were not clearly covered.", missing.len()) },
+            feedback: if missing.is_empty() { "Demo: your answer mentions the key terms of every rubric item.".into() } else { format!("Demo: {} rubric {} not clearly covered.", missing.len(), if missing.len() == 1 { "item was" } else { "items were" }) },
             correct_answer: correct,
             simple_explanation: String::new(),
             example: String::new(),

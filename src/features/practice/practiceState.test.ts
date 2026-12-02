@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canSubmit, choiceIndexForKey, effectiveScore, formatPoints, progressSegments, roundProgressText, splitMath, wordCount } from "./practiceState";
+import { canSubmit, choiceIndexForKey, effectiveScore, gradingErrorCopy, formatPoints, progressSegments, roundProgressText, splitMath, wordCount } from "./practiceState";
 import type { ItemBrief } from "@/lib/ipc/practice";
 
 const item = (id: string, position: number, state: ItemBrief["state"], followUpOf: string | null = null): ItemBrief => ({
@@ -51,5 +51,13 @@ describe("practice state helpers", () => {
     expect(choiceIndexForKey("D", 3)).toBeNull();
     expect(choiceIndexForKey("x", 3)).toBeNull();
     expect(wordCount("  two words ")).toBe(2);
+  });
+
+  it("maps grading failures to specific advice, never generic 'connect' copy for demo errors", () => {
+    expect(gradingErrorCopy("auth_required").connect).toBe(true);
+    expect(gradingErrorCopy("offline").text).toMatch(/offline/);
+    expect(gradingErrorCopy("quota_exhausted").connect).toBe(false);
+    expect(gradingErrorCopy("provider_error", "The grader's answer didn't pass validation").text).toMatch(/validation/);
+    expect(gradingErrorCopy(undefined, null).text).toMatch(/went wrong/);
   });
 });

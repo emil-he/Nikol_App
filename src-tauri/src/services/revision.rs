@@ -179,7 +179,10 @@ pub fn update_item(db: &Db, clock: &dyn Clock, id: &str, u: ItemUpdate) -> AppRe
 #[serde(rename_all = "camelCase")]
 pub struct Workload {
     pub open_items: i64,
+    /// Dated items due at or before now.
     pub due_now: i64,
+    /// Open items without a due date (e.g. manual flags).
+    pub undated: i64,
     pub overdue: i64,
     pub due_next_7_days: i64,
     pub estimated_minutes: i64,
@@ -194,10 +197,11 @@ pub fn workload(db: &Db, course_id: Option<&str>, now_ms: i64) -> AppResult<Work
                       AND (r.state = 'open' OR (r.state = 'snoozed' AND r.snoozed_until <= ?2))";
         let q = |extra: &str| -> AppResult<i64> { Ok(c.query_row(&format!("SELECT count(*) {base} {extra}"), params![course_id, now_ms], |r| r.get(0))?) };
         let open_items = q("")?;
-        let due_now = q("AND (r.due_at IS NULL OR r.due_at <= ?2)")?;
+        let due_now = q("AND r.due_at IS NOT NULL AND r.due_at <= ?2")?;
+        let undated = q("AND r.due_at IS NULL")?;
         let overdue = q("AND r.due_at IS NOT NULL AND r.due_at < ?2 - 86400000")?;
         let due_next_7_days = q("AND r.due_at IS NOT NULL AND r.due_at <= ?2 + 7 * 86400000")?;
-        Ok(Workload { open_items, due_now, overdue, due_next_7_days, estimated_minutes: open_items * MINUTES_PER_ITEM, minutes_per_item: MINUTES_PER_ITEM })
+        Ok(Workload { open_items, due_now, undated, overdue, due_next_7_days, estimated_minutes: open_items * MINUTES_PER_ITEM, minutes_per_item: MINUTES_PER_ITEM })
     })
 }
 

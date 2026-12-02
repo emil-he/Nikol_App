@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, CircleCheck, CircleDashed, ListPlus, MessageCircleQuestion, MessageSquarePlus, MoreHorizontal, Pause, Pencil, Play, Plus, RotateCw, Trash2 } from "lucide-react";
+import { Archive, Circle, CircleCheck, Hourglass, ListPlus, MessageCircleQuestion, MessageSquarePlus, MoreHorizontal, Pause, Pencil, Play, Plus, RotateCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Card, CardHeader, EmptyState, Skeleton } from "@/components/ui/misc";
@@ -32,8 +32,8 @@ function errMsg(e: unknown) {
 }
 
 const STATUS: Record<RoundStatus, { label: string; Icon: React.ComponentType<{ className?: string }> }> = {
-  not_started: { label: "Not started", Icon: CircleDashed },
-  in_progress: { label: "In progress", Icon: Play },
+  not_started: { label: "Not started", Icon: Circle },
+  in_progress: { label: "In progress", Icon: Hourglass },
   paused: { label: "Paused", Icon: Pause },
   complete: { label: "Complete", Icon: CircleCheck },
 };
@@ -44,7 +44,7 @@ function RoundStatusChip({ status }: { status: RoundStatus }) {
     <span
       className={cn(
         "inline-flex h-[22px] items-center gap-1 rounded-sm border px-2 text-caption [&_svg]:size-3",
-        status === "not_started" ? "border-dashed border-line-strong text-fg-secondary" : status === "complete" ? "border-success-border bg-success-bg text-success-fg" : "border-line bg-inset text-fg-secondary",
+        status === "not_started" ? "border-line text-fg-secondary" : status === "complete" ? "border-success-border bg-success-bg text-success-fg" : "border-line bg-inset text-fg-secondary",
       )}
     >
       <s.Icon aria-hidden />
@@ -122,9 +122,10 @@ export function PracticeTab({ course }: { course: Course }) {
           <p className="text-callout text-fg-secondary">
             {confirmed.length} confirmed topics · rounds are optional and editable — use the ones that fit your exam.
           </p>
+          <ContextDisclosure courseId={course.id} purpose="questions" label="What gets sent when generating" />
           <div className="ml-auto flex gap-2">
             <Button variant="secondary" icon={<RotateCw />} onClick={() => mixed.mutate()} loading={mixed.isPending} disabled={weak === 0} title={weak === 0 ? "No topics at Relearn or Redo" : undefined}>
-              Practise weak topics{weak ? ` (${weak})` : ""}
+              Practice weak topics{weak ? ` (${weak})` : ""}
             </Button>
             <Button variant="secondary" icon={<Plus />} onClick={() => setPanel({ kind: "new", chapterId: null })}>
               New round
@@ -138,6 +139,7 @@ export function PracticeTab({ course }: { course: Course }) {
             course={course}
             chapter={ch}
             rounds={byChapter.get(ch.id) ?? []}
+            chapterRoundCount={(rounds.data ?? []).filter((r) => r.chapterId === ch.id).length}
             hasTopics={confirmed.some((t) => t.chapterId === ch.id)}
             onPlan={() => plan.mutate(ch.id)}
             planBusy={plan.isPending && plan.variables === ch.id}
@@ -151,6 +153,7 @@ export function PracticeTab({ course }: { course: Course }) {
             course={course}
             chapter={null}
             rounds={byChapter.get(null) ?? []}
+            chapterRoundCount={0}
             hasTopics
             onPlan={() => {}}
             planBusy={false}
@@ -169,6 +172,7 @@ function ChapterRounds({
   course,
   chapter,
   rounds,
+  chapterRoundCount,
   hasTopics,
   onPlan,
   planBusy,
@@ -179,6 +183,7 @@ function ChapterRounds({
   course: Course;
   chapter: Chapter | null;
   rounds: RoundSummary[];
+  chapterRoundCount: number;
   hasTopics: boolean;
   onPlan: () => void;
   planBusy: boolean;
@@ -191,7 +196,7 @@ function ChapterRounds({
       <CardHeader
         title={chapter ? chapter.name : "Course-wide rounds"}
         actions={
-          chapter && hasTopics && rounds.length < 6 ? (
+          chapter && hasTopics && chapterRoundCount < 6 ? (
             <Button size="sm" variant="secondary" icon={<ListPlus />} onClick={onPlan} loading={planBusy}>
               {rounds.length === 0 ? "Create the six-round plan" : "Add missing rounds"}
             </Button>
@@ -218,7 +223,7 @@ function ChapterRounds({
   );
 }
 
-function RoundRow({ course, round: r, onEdit, onManual, onChanged }: { course: Course; round: RoundSummary; onEdit: () => void; onManual: () => void; onChanged: () => void }) {
+function RoundRow({ round: r, onEdit, onManual, onChanged }: { course: Course; round: RoundSummary; onEdit: () => void; onManual: () => void; onChanged: () => void }) {
   const navigate = useNavigate();
   const rid = React.useRef<string | null>(null);
   const generate = useMutation({
@@ -253,13 +258,15 @@ function RoundRow({ course, round: r, onEdit, onManual, onChanged }: { course: C
           {r.config.questionTypes.length > 0 && ` · ${r.config.questionTypes.map((t) => QUESTION_TYPE_LABELS[t]).join(", ")}`}
         </p>
       </div>
-      <ContextDisclosure courseId={course.id} purpose="questions" chapterId={r.chapterId} label="What will be sent" />
-      <Button size="sm" variant="secondary" icon={<MessageSquarePlus />} onClick={() => generate.mutate()} loading={generate.isPending}>
-        {r.total ? "More questions" : "Generate questions"}
-      </Button>
-      <Button size="sm" variant="secondary" icon={<Play />} disabled={r.total === 0} onClick={() => navigate(`/practice/${r.id}`)}>
-        {r.status === "in_progress" || r.status === "paused" ? "Resume" : r.status === "complete" ? "Review" : "Start"}
-      </Button>
+      {r.total === 0 ? (
+        <Button size="sm" variant="secondary" icon={<MessageSquarePlus />} onClick={() => generate.mutate()} loading={generate.isPending}>
+          Generate questions
+        </Button>
+      ) : (
+        <Button size="sm" variant="secondary" icon={<Play />} onClick={() => navigate(`/practice/${r.id}`)}>
+          {r.status === "in_progress" || r.status === "paused" ? "Resume" : r.status === "complete" ? "Review" : "Start"}
+        </Button>
+      )}
       <Menu>
         <MenuTrigger asChild>
           <Button size="icon-sm" variant="ghost" aria-label={`Actions for ${r.title}`}>
@@ -270,6 +277,11 @@ function RoundRow({ course, round: r, onEdit, onManual, onChanged }: { course: C
           <MenuItem icon={<Pencil />} onSelect={onEdit}>
             Round settings
           </MenuItem>
+          {r.total > 0 && (
+            <MenuItem icon={<MessageSquarePlus />} onSelect={() => generate.mutate()}>
+              Generate more questions
+            </MenuItem>
+          )}
           <MenuItem icon={<Plus />} onSelect={onManual}>
             Write a question
           </MenuItem>

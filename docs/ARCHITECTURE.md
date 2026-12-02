@@ -186,3 +186,15 @@ TutorTab ──tutor_send──▶ services::tutor ──▶ services::ai_contex
 | `providers/ai/*` | `Provider` dispatch, ChatGPT plan provider, demo provider, schemas, prompts, keychain token store |
 
 `AiState` is a second Tauri-managed state (next to `AppState`), holding the provider and per-request cancel flags. Renderer-wide singletons mounted in `App.tsx`: `ExtractionWorker` (PDF queue) and `SourceViewerHost` (global viewer opened with `openSource({versionId, pageIndex, chunkId})`, reusable by practice/feedback screens via `SourceChip`).
+
+
+## 14. Google Calendar sync (Phase 4)
+
+- `providers/google/{oauth,api}.rs` — desktop OAuth (loopback 127.0.0.1, PKCE S256, read-only scopes) and the Calendar v3 calls; endpoints injectable (`GoogleEndpoints`) for the fake-server tests; debug builds honour `STUDYSPACE_GOOGLE_{AUTH,API}_BASE`.
+- `platform/oauth_loopback.rs` — shared PKCE/state/loopback listener with cancellation (`tokio::sync::Notify`). The verified ChatGPT provider keeps its own copy for now.
+- `platform/keychain.rs` — `SecretStore` trait: `KeyringStore` (OS vault) in the app, `MemoryStore` in tests.
+- `services/calendar_sync.rs` — `CalendarService`: client config, connect/disconnect, calendar selection and policies, staged full / incremental sync, 410 handling, token refresh, change detection that bumps `planning_revision` only when busy time in the horizon changes.
+- `domain/busy.rs` — single busy/free normalization used by both the planner and sync.
+- `platform/calendar_runtime.rs` — polling loop (launch, every *pollMinutes*, focus, manual), backoff, `calendar://status` and `calendar://changed` events.
+- UI: `features/connections/GoogleCalendarCard.tsx` (setup, connect, calendars, policies, disconnect with purge choice), `CalendarStatusRow.tsx` (sidebar), `useCalendarStatus.ts` (+ `CalendarFocusSync`), `CalendarStaleBanner` on the planner.
+- Details: docs/CALENDAR_SYNC.md.

@@ -167,17 +167,21 @@ export function Banner({
   children,
   actions,
   className,
+  icon,
 }: {
   tone: Tone;
   title: React.ReactNode;
   children?: React.ReactNode;
   actions?: React.ReactNode;
   className?: string;
+  /** Override the tone's default icon (keeps the tone's colour). */
+  icon?: React.ComponentType<{ className?: string }>;
 }) {
   const t = TONE[tone];
+  const Icon = icon ?? t.Icon;
   return (
     <div role={tone === "danger" ? "alert" : "status"} className={cn("flex items-start gap-3 rounded-md border px-4 py-3", t.cls, className)}>
-      <t.Icon className={cn("mt-0.5 size-4 shrink-0", t.icon)} aria-hidden />
+      <Icon className={cn("mt-0.5 size-4 shrink-0", t.icon)} aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="text-callout font-semibold text-fg">{title}</p>
         {children && <div className="mt-0.5 text-callout text-fg-secondary">{children}</div>}

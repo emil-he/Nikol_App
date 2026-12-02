@@ -83,7 +83,13 @@ It opens your browser, signs in, lists models and streams one short response. Th
 
 ### Google Calendar
 
-Requires a Google Cloud **Desktop** OAuth client created by the owner. The configuration mechanism is documented when Phase 4 lands.
+Read-only busy-time sync (Phase 4). It needs a free Google Cloud **Desktop app** OAuth client that you create yourself; StudySpace ships no shared credentials.
+
+1. Follow [docs/CALENDAR_SYNC.md §4](docs/CALENDAR_SYNC.md#4-owner-setup-one-time-5-minutes-free) to create the client (enable the Calendar API, consent screen in Testing with yourself as test user, the two read-only scopes, client type *Desktop app*).
+2. In StudySpace open **Settings › Connections › Google Calendar**, paste the client ID (and secret if shown), then **Connect Google Calendar**.
+3. Choose which calendars block study time and how tentative/all-day events count.
+
+The client ID and tokens live in your system keychain. While the Google project is in Testing mode, Google ends sign-ins after 7 days and StudySpace asks you to reconnect. Status: implemented and tested against a fake Google server; live verification pending your credentials.
 
 ## Documentation
 

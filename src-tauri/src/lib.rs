@@ -63,6 +63,12 @@ pub fn run() {
             app.manage(platform::tray::TimerRuntime::default());
             platform::tray::setup(app.handle())?;
             platform::tray::start_background(app.handle());
+            // calendar: Google Calendar read-only sync runtime and polling (Phase 4)
+            {
+                let st = app.state::<AppState>();
+                app.manage(platform::calendar_runtime::CalendarRuntime::new(st.db.clone(), st.clock.clone()));
+            }
+            platform::calendar_runtime::start_polling(app.handle());
             #[cfg(target_os = "macos")]
             {
                 let menu = platform::menu::build(app.handle())?;
@@ -205,6 +211,17 @@ pub fn run() {
             commands::ai::conversation_archive,
             commands::ai::message_list,
             commands::ai::tutor_send,
+            // calendar (Phase 4)
+            commands::calendar::calendar_status,
+            commands::calendar::calendar_set_client,
+            commands::calendar::calendar_clear_client,
+            commands::calendar::calendar_connect,
+            commands::calendar::calendar_connect_cancel,
+            commands::calendar::calendar_sync_now,
+            commands::calendar::calendar_focus,
+            commands::calendar::calendar_set_selected,
+            commands::calendar::calendar_set_policy,
+            commands::calendar::calendar_disconnect,
         ])
         .build(tauri::generate_context!())
         .expect("error while building StudySpace")

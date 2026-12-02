@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, Segmented, Skeleton } from "@/components/ui/misc";
 import { Tooltip } from "@/components/ui/overlay";
 import { Banner } from "@/components/ui/status";
+import { CalendarStaleBanner } from "@/features/connections/GoogleCalendarCard";
 import { toast } from "@/components/ui/toast";
 import { formatDate, formatDuration } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
@@ -188,7 +189,8 @@ export function PlannerPage() {
       <ReviewInspector date={panel.date} tz={tz} onClose={() => setPanel(null)} />
     ) : null;
 
-  const noPlanYet = st && !st.appliedPlanId && st.eligibleTasks === 0 && (data.data?.blocks.length ?? 0) === 0;
+  // Show the grid (not the empty state) when synced calendar busy time exists.
+  const noPlanYet = st && !st.appliedPlanId && st.eligibleTasks === 0 && (data.data?.blocks.length ?? 0) === 0 && (data.data?.busy.length ?? 0) === 0;
   const title = view === "day" ? formatKeyLong(anchor) : view === "month" ? new Intl.DateTimeFormat(undefined, { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(`${anchor.slice(0, 7)}-01T00:00:00Z`)) : formatRange(days[0]!, days[days.length - 1]!);
 
   return (
@@ -252,6 +254,7 @@ export function PlannerPage() {
           </div>
         </div>
 
+        <CalendarStaleBanner />
         {st?.outOfDate && panel?.kind !== "preview" && !st.autoReplan && (
           <Banner
             tone="info"

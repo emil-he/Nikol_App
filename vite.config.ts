@@ -67,6 +67,8 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
+    // Agent worktrees live under .claude/; never pick up their tests.
+    exclude: ["**/node_modules/**", "**/dist/**", "**/.claude/**", "src-tauri/**"],
     css: false,
   },
 });

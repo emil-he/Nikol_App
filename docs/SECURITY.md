@@ -115,3 +115,13 @@ readable startup error instead of a blank window if the app fails to load.
 | Model-output XSS | Tutor Markdown: HTML-escaped first, minimal constructs, DOMPurify allow-list, no links | `features/tutor/markdown.ts` (tested) |
 | Silent paid usage | No API-key provider; quota errors are surfaced, never retried or rerouted | ADR-0009 |
 | External link opening | `opener:allow-open-url` scoped to `https://*` and `mailto:*`; the only link opened programmatically is the ChatGPT "Manage usage" page | `capabilities/default.json` |
+
+
+## 10. Google Calendar (Phase 4)
+
+- **Least privilege:** scopes `calendar.calendarlist.readonly` + `calendar.events.readonly` (+ `openid email`); no write scope. A grant missing either calendar scope is revoked and rejected.
+- **OAuth:** system browser; loopback listener bound to `127.0.0.1` only, random port, `state` check, PKCE S256, 10-minute timeout, user cancel. The ID token is used only to label the account (issuer and audience checked).
+- **Secrets:** the owner's client ID/secret and per-account tokens live only in the OS keychain (`google-oauth-client`, `google:<accountId>`); never in SQLite, logs, IPC responses or backups. `Debug` impls redact them. The renderer only sees a 12-character client-ID hint.
+- **Minimal data:** cached events keep times, status, transparency, own response and (unless privacy mode is on) the title. No descriptions, locations or attendees.
+- **No remote writes:** StudySpace never modifies Google data; disconnect revokes locally held tokens and optionally purges the local cache.
+- **Dev overrides** (`STUDYSPACE_GOOGLE_*`) are compiled in but only honoured when `cfg!(debug_assertions)`.

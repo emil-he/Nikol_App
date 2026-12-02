@@ -226,7 +226,8 @@ function SuggestionRow({
     }
   };
   const meta = [TYPE_LABEL[s.taskType] ?? s.taskType, s.rationale].filter(Boolean).join(" · ");
-  const shortTitle = d.title.replace(/^Ch \d+ .+? — /, "");
+  const rest = d.title.replace(/^Ch \d+ .+? — /, "");
+  const shortTitle = rest.charAt(0).toUpperCase() + rest.slice(1);
   return (
     <li className={cn("flex items-start gap-2 px-3 py-2", !first && "border-t border-line-subtle", !d.checked && "opacity-60")}>
       <input

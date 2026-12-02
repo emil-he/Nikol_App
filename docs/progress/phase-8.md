@@ -34,9 +34,9 @@ Date: 2026-12-02 · Branch: `worktree-agent-abdadbfdee0cfcd1f` (from main @ 07ab
 ## Verification
 
 **Commands (final run):**
-- `cargo test --lib`: **219 passed**, 0 failed (10 new)
+- `cargo test --lib`: **220 passed**, 0 failed (11 new)
 - `npx tsc --noEmit`: clean
-- `npx vitest run`: **48 passed** (9 new: `dates.test.ts`, `dashboard/derive.test.ts`)
+- `npx vitest run`: **49 passed** (10 new: `dates.test.ts`, `dashboard/derive.test.ts`)
 - `npx vite build`: OK
 - `npx tauri build --debug --no-bundle`: OK (Windows)
 
@@ -54,6 +54,32 @@ The practice → graded attempt → revision item → replan → completion segm
 - AI task proposals and every other generation path were run only with the demo provider.
 - Google busy time comes only from fixtures.
 - No real-Mac run.
+
+## Design review #8 (2026-12-02)
+
+One round: 1 P1, 9 P2, 7 P3, plus answers to three questions.
+
+**Applied**
+- **P1:** Learning is labelled "to date". Statuses set without graded answers are counted (`unearned_topics`) and disclosed on the coverage tile and under mastery. The dev seed marks its synthetic statuses as manual.
+- **(a)** Start appears only on the current or next block. Past blocks show Done or Missed. Titles wrap, with a course dot and code.
+- **(b)** Suggestions are grouped per assessment and chapter (tri-state), with read-only rows and click-to-edit (Enter/Esc).
+- **(c)** The Overview banner is removed, replaced by "Review N suggested tasks", which deep-links into the planner panel. The Planner banner stays.
+- **P2-1** Suggestion feasibility against free study time before the deadline (`dashboard::free_study_s`).
+- **P2-2** Top-aligned cards.
+- **P2-3** Data-scaled daily axis.
+- **P2-4** One duration format.
+- **P2-5** Exclusive backlog buckets that sum to Open.
+- **P2-7** Plan diff grouped by day, with the common reason stated once.
+- **P2-8** Plan progress in the Today's plan header.
+- **P2-9** Seed deadlines at round local times.
+- **P3:** zero mastery chips dimmed, single-course revision header, tertiary info note, tertiary proposal meta, first-run available time, one review button per course, empty course subtitle hidden, "Remove example course" in the example banner.
+
+**Not applied**
+- P2-6 (course code in narrow proposed blocks) belongs to Phase 3's week grid and its container-query rules; I left it as is.
+
+**Screenshots** (scratchpad)
+- Before review: `p8-overview.png`, `p8-planner.png`, `p8-suggestions.png`, `p8-preview.png`, `p8-overview-planned.png`, `p8-started.png`, `p8-imported.png`, `p8-pdfviewer.png`, `p8-katex.png`, `p8-learning.png`, `p8-firstrun.png`, `p8-example-analytics.png`, `p8b-*-light.png`, `p8b-*-dark.png`
+- After review: `p8c-overview.png`, `p8c-suggestions.png`, `p8c-learning.png`
 
 ## Shared-file edits (watch at merge)
 

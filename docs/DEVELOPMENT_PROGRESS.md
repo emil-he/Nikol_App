@@ -29,8 +29,8 @@ Evidence terms:
 
 | Suite | Count | Run |
 |---|---|---|
-| Rust (`cargo test --lib`, src-tauri) | **219 passed**, 0 failed | Phase 8 branch, 2026-12-02 |
-| Frontend (`npx vitest run`) | **48 passed** in 10 files | Phase 8 branch, 2026-12-02 |
+| Rust (`cargo test --lib`, src-tauri) | **220 passed**, 0 failed | Phase 8 branch, 2026-12-02 |
+| Frontend (`npx vitest run`) | **49 passed** in 10 files | Phase 8 branch, 2026-12-02 |
 | Typecheck / build | `tsc --noEmit` clean; `vite build` OK; `tauri build --debug --no-bundle` OK | Windows |
 | CI (GitHub Actions, public repo) | Frontend + Rust tests on windows-latest and macos-latest + Tauri builds (Windows NSIS, macOS universal) | Green through the Phase 4/5 merges; re-runs on every push |
 

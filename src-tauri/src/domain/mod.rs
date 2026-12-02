@@ -4,6 +4,7 @@ pub mod chunking;
 pub mod clock;
 pub mod fts;
 pub mod intervals;
+pub mod rich_text;
 pub mod scheduler;
 pub mod time;
 pub mod timer;

@@ -205,6 +205,30 @@ pub fn run() {
             commands::ai::conversation_archive,
             commands::ai::message_list,
             commands::ai::tutor_send,
+            // cheatsheets (Phase 7)
+            commands::cheatsheets::cheat_sheet_list,
+            commands::cheatsheets::cheat_sheet_create,
+            commands::cheatsheets::cheat_sheet_rename,
+            commands::cheatsheets::cheat_sheet_archive,
+            commands::cheatsheets::cheat_entry_list,
+            commands::cheatsheets::cheat_entry_get,
+            commands::cheatsheets::cheat_entry_lookup,
+            commands::cheatsheets::cheat_entry_draft,
+            commands::cheatsheets::cheat_entry_save,
+            commands::cheatsheets::cheat_entry_merge,
+            commands::cheatsheets::cheat_entry_update,
+            commands::cheatsheets::cheat_entry_add_answer,
+            commands::cheatsheets::cheat_entry_set_pinned,
+            commands::cheatsheets::cheat_entry_reorder,
+            commands::cheatsheets::cheat_entry_archive,
+            commands::cheatsheets::cheat_entry_suggest,
+            commands::cheatsheets::cheat_export_markdown,
+            // backup (Phase 7)
+            commands::cheatsheets::backup_status,
+            commands::cheatsheets::backup_export,
+            commands::cheatsheets::backup_inspect,
+            commands::cheatsheets::backup_discard,
+            commands::cheatsheets::backup_restore,
         ])
         .build(tauri::generate_context!())
         .expect("error while building StudySpace")

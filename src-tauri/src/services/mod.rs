@@ -3,6 +3,8 @@ pub mod ai_context;
 pub mod assessments;
 pub mod assignments;
 pub mod availability;
+pub mod backup;
+pub mod cheatsheets;
 pub mod courses;
 pub mod dashboard;
 pub mod documents;

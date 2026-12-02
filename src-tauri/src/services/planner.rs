@@ -231,59 +231,10 @@ fn mean_k(c: &Connection, sql: &str, p: &[&dyn rusqlite::ToSql]) -> AppResult<Op
 const TOPIC_STATUS: &str = "SELECT COALESCE(m.status, 'not_tested') FROM topic t LEFT JOIN mastery_record m ON m.subject_kind='topic' AND m.subject_id=t.id
      WHERE t.archived_at IS NULL AND t.inventory_status='confirmed' AND t.scope='in_scope'";
 
-/// Normalize cached Google events into busy intervals (SCHEDULING_ENGINE §3.4).
-#[derive(Clone)]
-pub struct EventRow {
-    pub event_id: String,
-    pub summary: String,
-    pub calendar: String,
-    pub start_at: Option<i64>,
-    pub end_at: Option<i64>,
-    pub all_day: bool,
-    pub start_date: Option<String>,
-    pub end_date: Option<String>,
-    pub status: String,
-    pub transparency: String,
-    pub self_response: Option<String>,
-    pub tentative_busy: bool,
-    pub all_day_busy: bool,
-    pub privacy_generic: bool,
-    pub timezone: Option<String>,
-}
+// Busy normalization lives in `domain::busy` (shared with calendar sync).
+pub use crate::domain::busy::{busy_from_events, EventRow};
 
-pub fn busy_from_events(rows: &[EventRow], default_tz: Tz) -> Vec<(BusyIn, String, bool)> {
-    let mut out = Vec::new();
-    for e in rows {
-        if e.status == "cancelled" || e.transparency == "transparent" || e.self_response.as_deref() == Some("declined") {
-            continue;
-        }
-        if e.status == "tentative" && !e.tentative_busy {
-            continue;
-        }
-        let label = if e.privacy_generic || e.summary.trim().is_empty() { "Busy".to_string() } else { e.summary.clone() };
-        if e.all_day {
-            if !e.all_day_busy {
-                continue;
-            }
-            let tz = e.timezone.as_deref().and_then(|t| parse_tz(t).ok()).unwrap_or(default_tz);
-            let (Some(sd), Some(ed)) = (e.start_date.as_deref().and_then(|d| parse_date(d).ok()), e.end_date.as_deref().and_then(|d| parse_date(d).ok())) else {
-                continue;
-            };
-            let (s, en) = (local_day_start_ms(sd, tz), local_day_start_ms(ed, tz)); // end date is exclusive
-            if en > s {
-                out.push((BusyIn { id: e.event_id.clone(), label, start: s, end: en }, e.calendar.clone(), true));
-            }
-        } else if let (Some(s), Some(en)) = (e.start_at, e.end_at) {
-            if en > s {
-                out.push((BusyIn { id: e.event_id.clone(), label, start: s, end: en }, e.calendar.clone(), false));
-            }
-        }
-    }
-    out.sort_by(|a, b| (a.0.start, &a.0.id).cmp(&(b.0.start, &b.0.id)));
-    out
-}
-
-fn load_events(c: &Connection, from: i64, to: i64, default_tz: Tz) -> AppResult<Vec<(BusyIn, String, bool)>> {
+pub(crate) fn load_events(c: &Connection, from: i64, to: i64, default_tz: Tz) -> AppResult<Vec<(BusyIn, String, bool)>> {
     let mut st = c.prepare(
         "SELECT e.event_id, COALESCE(e.summary,''), cal.summary, e.start_at, e.end_at, e.all_day, e.start_date, e.end_date, e.status, e.transparency,
                 e.self_response, cal.tentative_busy, cal.all_day_busy, cal.privacy_generic, COALESCE(e.timezone, cal.timezone)

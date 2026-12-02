@@ -56,9 +56,9 @@ Live: SIWC proof of concept run once, 2026-12-01 — verified (see [AI_INTEGRATI
 | T18 | Locked block vs new meeting | `domain::scheduler::tests::t18_*`, `services::planner::tests::meeting_moves_block_and_locked_block_becomes_conflict` | **Passing** (Phase 3) |
 | T19 | Dependency cycle | `domain::scheduler::tests::t19_cycle_rejected`, `services::tasks::tests::t19_dependency_cycle_rejected_without_corruption` | **Passing** (Phase 3) |
 | T20 | Stale / double apply | `services::planner::tests::preview_apply_is_idempotent_and_stale_previews_are_rejected` · integration (in-memory SQLite) | **Passing** (Phase 3) |
-| T21 | Google recurrence exception/deletion/transparent | `services::calendar_sync` busy normalization · unit with fixtures | Planned |
-| T22 | Paginated sync failure / 410 | `services::calendar_sync` with mocked HTTP · integration | Planned |
-| T23 | Disconnect Google | `services::calendar_sync` · integration | Planned |
+| T21 | Google recurrence exception/deletion/transparent | `calendar_sync::tests::recurring_exceptions_and_cancellations_are_reflected`, `busy_policy_transparent_declined_tentative_and_all_day`, `domain::busy` tests | Passing (fake server) |
+| T22 | Paginated sync failure / 410 | `calendar_sync::tests::failed_page_two_keeps_old_cache`, `gone_triggers_staged_full_resync` | Passing (fake server) |
+| T23 | Disconnect Google | `calendar_sync::tests::disconnect_stops_polling_revokes_and_purges_by_choice` | Passing (fake server) |
 | T24 | Backup → restore on another machine | `services::backup` temp dirs · integration | Planned |
 | T25 | Windows + macOS builds | CI `build` job | Workflow added, **not yet run** |
 | T26 | Keyboard + screen reader | Component tests (roles/labels) + manual VoiceOver/Narrator pass | Planned |
@@ -118,3 +118,25 @@ Not automated: tray/menu-bar behaviour, close-to-tray dialog, sleep/wake on real
 | Frontend | `src/features/planner/geometry.test.ts` (6) | zoned wall-time round trips, DST parity with Rust, week start, day clipping, deterministic lanes, visible hours and pixel mapping |
 
 Not automated yet: drag-and-drop interaction tests (need Playwright, deferred pending owner approval) and real-Mac rendering.
+
+
+## 8. Phase 4 tests (Google Calendar) — 2026-12-01
+
+All run against `providers::google::fake` (a scripted local HTTP server); no live Google calls.
+
+| Test | Covers |
+|---|---|
+| `full_sync_over_multiple_pages_stages_then_applies` | Pagination, staging, token persistence, default primary-only selection, revision bump |
+| `incremental_sync_applies_updates_and_deletes_and_unchanged_sync_does_not_replan` | syncToken requests without time bounds, upsert/delete, no bump when busy time is unchanged |
+| `recurring_exceptions_and_cancellations_are_reflected` | T21 moved exception, cancelled instance, cancelled series |
+| `busy_policy_transparent_declined_tentative_and_all_day` | T21 availability normalization, policy changes bump revision, privacy clears titles |
+| `failed_page_two_keeps_old_cache` | T22 |
+| `gone_triggers_staged_full_resync` | T22 (410, failing resync keeps cache) |
+| `disconnect_stops_polling_revokes_and_purges_by_choice` | T23 |
+| `new_meeting_bumps_revision_and_preview_moves_conflicting_block` | Spec §18 Phase 4 exit with the real planner |
+| `expired_token_refreshes_then_terminal_failure_needs_reauth` | Refresh, kept refresh token, `needs_reauth`, Testing-mode 7-day message, no polling of needs-reauth accounts |
+| `unauthorized_refreshes_once_and_rate_limit_backs_off` | 401 → one refresh; 429 / 403 rate limit backoff |
+| `connect_uses_loopback_pkce_and_requires_both_scopes` | 127.0.0.1 redirect, S256 challenge ↔ verifier, account reuse on reconnect, partial grant rejected + revoked |
+| `map_event_minimal_fields_and_timezones`, `client_config_round_trip_and_validation`, `oauth::tests::*`, `platform::oauth_loopback::tests::*`, `domain::busy::tests::*` | Mapping, privacy, floating-time zones, client-ID validation, redaction, loopback cancel |
+
+Pending live: real consent flow, real event payloads, Testing-mode expiry after 7 days, keychain on macOS.

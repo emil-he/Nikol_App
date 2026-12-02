@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, Segmented, Skeleton } from "@/components/ui/misc";
 import { Tooltip } from "@/components/ui/overlay";
 import { Banner } from "@/components/ui/status";
+import { CalendarStaleBanner } from "@/features/connections/GoogleCalendarCard";
 import { toast } from "@/components/ui/toast";
 import { formatDate, formatDuration } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
@@ -252,6 +253,7 @@ export function PlannerPage() {
           </div>
         </div>
 
+        <CalendarStaleBanner />
         {st?.outOfDate && panel?.kind !== "preview" && !st.autoReplan && (
           <Banner
             tone="info"

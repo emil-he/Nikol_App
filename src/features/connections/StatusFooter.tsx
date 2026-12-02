@@ -1,5 +1,6 @@
-import { Bot, CalendarDays, Plug, Unplug } from "lucide-react";
+import { Bot, Plug, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CalendarStatusRow } from "./CalendarStatusRow";
 
 /** Interim footer: both integrations are not connected yet (truthful until Phase 4/5 wire real status). */
 export function StatusFooter() {
@@ -7,7 +8,6 @@ export function StatusFooter() {
     <div className="shrink-0 border-t border-line-subtle px-2 py-2">
       {[
         { Icon: Bot, name: "ChatGPT" },
-        { Icon: CalendarDays, name: "Calendar" },
       ].map(({ Icon, name }) => (
         <div key={name} className="flex h-[26px] items-center gap-2 px-2 text-caption text-fg-secondary">
           <Icon className="size-3.5 shrink-0" aria-hidden />
@@ -18,6 +18,7 @@ export function StatusFooter() {
           </span>
         </div>
       ))}
+      <CalendarStatusRow />
     </div>
   );
 }

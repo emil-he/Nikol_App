@@ -7,7 +7,7 @@ export function ConnectionsSection() {
     <Card>
       <CardHeader title="Connections" />
       <div className="p-5">
-        <ConnectionsOnboarding />
+        <ConnectionsOnboarding fullCalendar />
       </div>
     </Card>
   );

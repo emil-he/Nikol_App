@@ -8,6 +8,7 @@ import { api } from "@/lib/ipc/api";
 import { matchesShortcut } from "@/lib/platform";
 import { qk } from "@/lib/query";
 import { listen } from "@tauri-apps/api/event";
+import { CalendarFocusSync } from "@/features/connections/useCalendarStatus";
 
 /** Context so pages can register as the scroll container (for the toolbar's scroll-linked border). */
 export const ScrollContext = React.createContext<(scrolled: boolean) => void>(() => {});
@@ -106,6 +107,7 @@ export function AppShell() {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <Toolbar sidebarCollapsed={effectiveCollapsed} onToggleSidebar={() => (focusMode ? useApp.getState().setFocusMode(false) : toggle())} scrolled={scrolled} />
+        <CalendarFocusSync />
         <ScrollContext.Provider value={setScrolled}>
           <main id="main" className="relative min-h-0 flex-1">
             <Outlet />

@@ -163,3 +163,15 @@ features/planner/*  --IPC (src/lib/ipc/planner.ts)-->  commands/planner.rs
 - **Assessments → tasks:** each assessment with a final-review buffer owns one system `final_review` task, kept in sync on save.
 - **Planner UI:** a custom grid (ADR-0005) in `WeekGrid.tsx`, with pure layout helpers in `geometry.ts` and settings-time-zone conversions in `zoned.ts` (DST parity with `domain/time.rs`). Month and agenda views live in `PlannerViews.tsx`. `PlannerInspector.tsx` holds the inspector panels: block details, preview diff, feasibility, new block, end-of-day review.
 - **Timer hook:** the planner's *Start timer* button calls the `timer_start` command by name (`{ input: { title, courseId, taskId, plannedBlockId, activity } }`). It hides itself if the command is absent. The argument shape must be reconciled with Phase 2's command at merge.
+
+
+## 13. Google Calendar sync (Phase 4)
+
+- `providers/google/{oauth,api}.rs` — desktop OAuth (loopback 127.0.0.1, PKCE S256, read-only scopes) and the Calendar v3 calls; endpoints injectable (`GoogleEndpoints`) for the fake-server tests; debug builds honour `STUDYSPACE_GOOGLE_{AUTH,API}_BASE`.
+- `platform/oauth_loopback.rs` — shared PKCE/state/loopback listener with cancellation (`tokio::sync::Notify`). The verified ChatGPT provider keeps its own copy for now.
+- `platform/keychain.rs` — `SecretStore` trait: `KeyringStore` (OS vault) in the app, `MemoryStore` in tests.
+- `services/calendar_sync.rs` — `CalendarService`: client config, connect/disconnect, calendar selection and policies, staged full / incremental sync, 410 handling, token refresh, change detection that bumps `planning_revision` only when busy time in the horizon changes.
+- `domain/busy.rs` — single busy/free normalization used by both the planner and sync.
+- `platform/calendar_runtime.rs` — polling loop (launch, every *pollMinutes*, focus, manual), backoff, `calendar://status` and `calendar://changed` events.
+- UI: `features/connections/GoogleCalendarCard.tsx` (setup, connect, calendars, policies, disconnect with purge choice), `CalendarStatusRow.tsx` (sidebar), `useCalendarStatus.ts` (+ `CalendarFocusSync`), `CalendarStaleBanner` on the planner.
+- Details: docs/CALENDAR_SYNC.md.

@@ -1,6 +1,7 @@
 pub mod assessments;
 pub mod assignments;
 pub mod availability;
+pub mod calendar_sync;
 pub mod courses;
 pub mod dashboard;
 pub mod planner;

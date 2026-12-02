@@ -1,12 +1,12 @@
-import { Bot, CalendarDays } from "lucide-react";
+import { Bot } from "lucide-react";
+import { GoogleCalendarCard } from "./GoogleCalendarCard";
 
 /** Interim connections step — live Connect buttons arrive with Phases 4 (Google) and 5 (ChatGPT). */
-export function ConnectionsOnboarding() {
+export function ConnectionsOnboarding({ fullCalendar = false }: { fullCalendar?: boolean }) {
   return (
     <ul className="flex flex-col gap-3">
       {[
         { Icon: Bot, title: "ChatGPT", body: "Use your ChatGPT Plus or Pro plan for the tutor, question generation and grading." },
-        { Icon: CalendarDays, title: "Google Calendar", body: "Read your busy times so study blocks never clash with meetings or classes. Read-only." },
       ].map(({ Icon, title, body }) => (
         <li key={title} className="flex items-start gap-3 rounded-lg border border-line bg-surface p-4">
           <Icon className="mt-0.5 size-4 text-fg-secondary" aria-hidden />
@@ -17,6 +17,9 @@ export function ConnectionsOnboarding() {
           </div>
         </li>
       ))}
+      <li className="rounded-lg border border-line bg-surface p-4">
+        <GoogleCalendarCard compact={!fullCalendar} />
+      </li>
     </ul>
   );
 }

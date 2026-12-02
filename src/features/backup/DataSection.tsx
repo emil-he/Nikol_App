@@ -1,15 +1,14 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { documentDir, join } from "@tauri-apps/api/path";
 import { ArchiveRestore, Copy, DatabaseBackup, FolderOpen, KeyRound, Table2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/misc";
 import { Dialog, DialogContent } from "@/components/ui/overlay";
 import { Banner, InlineNote } from "@/components/ui/status";
 import { toast } from "@/components/ui/toast";
+import { filesApi } from "@/lib/ipc/files";
 import { useApp, useTimezone } from "@/app/appStore";
 import { isIpcError } from "@/lib/ipc/client";
 import { backupApi, backupKeys, formatBytes, type BackupCounts, type RestoreInspection } from "@/lib/ipc/backup";
@@ -22,10 +21,6 @@ function errMsg(e: unknown) {
 
 function fileName(p: string): string {
   return p.split(/[\\/]/).pop() ?? p;
-}
-function dirName(p: string): string {
-  const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
-  return i > 0 ? p.slice(0, i) : p;
 }
 const isMacPlatform = () => document.documentElement.dataset.platform === "macos";
 const revealLabel = () => (isMacPlatform() ? "Show in Finder" : "Show in Explorer");
@@ -159,16 +154,12 @@ export function DataSection() {
 
   const backup = useMutation({
     mutationFn: async () => {
-      // Default to the folder of the last backup, else Documents — never the app's data folder.
-      const last = status.data?.lastBackupPath;
-      const folder = last ? dirName(last) : await documentDir().catch(() => null);
+      // The save dialog runs in Rust and opens in the last backup's folder, else
+      // Documents — never the app's data folder (review L3: no renderer paths).
       const name = `StudySpace backup ${localDateKey(Date.now())}.studyspace-backup.zip`;
-      const path = await saveDialog({
-        defaultPath: folder ? await join(folder, name) : name,
-        filters: [{ name: "StudySpace backup", extensions: ["zip"] }],
-      });
-      if (!path) return null;
-      return backupApi.exportTo(path);
+      const grant = await filesApi.pickSave("backup", name);
+      if (!grant) return null;
+      return backupApi.exportTo(grant.token);
     },
     onSuccess: (s) => {
       if (!s) return;
@@ -181,9 +172,9 @@ export function DataSection() {
   });
   const inspect = useMutation({
     mutationFn: async () => {
-      const path = await openDialog({ multiple: false, directory: false, filters: [{ name: "StudySpace backup", extensions: ["zip"] }] });
-      if (!path || Array.isArray(path)) return null;
-      return backupApi.inspect(path);
+      const [grant] = await filesApi.pickOpen("backup");
+      if (!grant) return null;
+      return backupApi.inspect(grant.token);
     },
     onSuccess: (i) => i && setInspection(i),
     onError: (e) => toast.error(errMsg(e)),

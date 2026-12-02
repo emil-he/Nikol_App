@@ -361,7 +361,7 @@ export const plannerApi = {
     auto: () => call<PlanPreview | null>("planner_auto"),
     review: (date: string) => call<ReviewItem[]>("planner_review", { date }),
     carryForward: (carryTaskIds: string[], dropTaskIds: string[]) => call<void>("planner_carry_forward", { carryTaskIds, dropTaskIds }),
-    exportIcs: (path: string, from: number, to: number) => call<void>("planner_export_ics", { path, from, to }),
+    exportIcs: (grant: string, from: number, to: number) => call<void>("planner_export_ics", { grant, from, to }),
   },
   blocks: {
     create: (input: BlockCreate) => call<string>("block_create", { input }),

@@ -68,7 +68,7 @@ export const revisionApi = {
   update: (id: string, update: { action: "resolve" | "reopen" | "snooze" | "update"; snoozeUntil?: number | null; priority?: number | null; note?: string | null }) =>
     call<void>("revision_update", { id, update }),
   workload: (courseId: string | null) => call<Workload>("revision_workload", { courseId }),
-  exportCsv: (filter: RevisionFilter, path: string) => call<number>("revision_export_csv", { filter, path }),
+  exportCsv: (filter: RevisionFilter, grant: string) => call<number>("revision_export_csv", { filter, grant }),
   overrideMastery: (subjectKind: "topic" | "question", subjectId: string, status: MasteryStatus, reason: string) =>
     call<void>("mastery_override", { subjectKind, subjectId, status, reason }),
 };

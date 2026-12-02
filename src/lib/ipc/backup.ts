@@ -37,8 +37,10 @@ export interface RestoreResult {
 
 export const backupApi = {
   status: () => call<BackupStatus>("backup_status"),
-  exportTo: (path: string) => call<BackupSummary>("backup_export", { path }),
-  inspect: (path: string) => call<RestoreInspection>("backup_inspect", { path }),
+  /** `grant` comes from `filesApi.pickSave("backup", …)`. */
+  exportTo: (grant: string) => call<BackupSummary>("backup_export", { grant }),
+  /** `grant` comes from `filesApi.pickOpen("backup")`. */
+  inspect: (grant: string) => call<RestoreInspection>("backup_inspect", { grant }),
   discard: (token: string) => call<void>("backup_discard", { token }),
   restore: (token: string) => call<RestoreResult>("backup_restore", { token }),
 };

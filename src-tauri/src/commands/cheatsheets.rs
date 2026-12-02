@@ -108,11 +108,12 @@ pub async fn cheat_entry_suggest(state: State<'_, AppState>, ai: State<'_, AiSta
 }
 
 #[tauri::command]
-pub async fn cheat_export_markdown(state: State<'_, AppState>, query: EntryQuery, heading: String, path: String) -> AppResult<usize> {
+pub async fn cheat_export_markdown(state: State<'_, AppState>, grants: State<'_, crate::platform::file_grants::FileGrants>, query: EntryQuery, heading: String, grant: String) -> AppResult<usize> {
+    let path = grants.take(&grant, crate::platform::file_grants::Purpose::Save("md"))?;
     let tz = crate::services::settings::get(&state.db).map(|s| s.timezone).unwrap_or_else(|_| "UTC".into());
     let tz = crate::domain::time::parse_tz(&tz).unwrap_or(chrono_tz::UTC);
     let today = crate::domain::time::local_date(state.clock.now_ms(), tz).format("%Y-%m-%d").to_string();
-    svc::export_markdown(&state.db, &query, heading.trim(), &today, std::path::Path::new(&path))
+    svc::export_markdown(&state.db, &query, heading.trim(), &today, &path)
 }
 
 // ------------------------------------------------------------------ backup
@@ -123,21 +124,23 @@ pub async fn backup_status(state: State<'_, AppState>) -> AppResult<BackupStatus
 }
 
 #[tauri::command]
-pub async fn backup_export(state: State<'_, AppState>, app: AppHandle, path: String) -> AppResult<BackupSummary> {
+pub async fn backup_export(state: State<'_, AppState>, grants: State<'_, crate::platform::file_grants::FileGrants>, app: AppHandle, grant: String) -> AppResult<BackupSummary> {
+    let path = grants.take(&grant, crate::platform::file_grants::Purpose::Save("zip"))?;
     let version = app.package_info().version.to_string();
     let db = state.db.clone();
     let paths = state.paths.clone();
     let clock = state.clock.clone();
-    tokio::task::spawn_blocking(move || backup::export(&db, &paths, clock.as_ref(), &version, std::path::Path::new(&path)))
+    tokio::task::spawn_blocking(move || backup::export(&db, &paths, clock.as_ref(), &version, &path))
         .await
         .map_err(|e| AppError::internal(e.to_string()))?
 }
 
 #[tauri::command]
-pub async fn backup_inspect(state: State<'_, AppState>, path: String) -> AppResult<RestoreInspection> {
+pub async fn backup_inspect(state: State<'_, AppState>, grants: State<'_, crate::platform::file_grants::FileGrants>, grant: String) -> AppResult<RestoreInspection> {
+    let path = grants.take(&grant, crate::platform::file_grants::Purpose::OpenBackup)?;
     let db = state.db.clone();
     let paths = state.paths.clone();
-    tokio::task::spawn_blocking(move || backup::inspect(&db, &paths, std::path::Path::new(&path)))
+    tokio::task::spawn_blocking(move || backup::inspect(&db, &paths, &path))
         .await
         .map_err(|e| AppError::internal(e.to_string()))?
 }

@@ -128,9 +128,10 @@ pub async fn planner_carry_forward(state: State<'_, AppState>, carry_task_ids: V
 }
 
 #[tauri::command]
-pub async fn planner_export_ics(state: State<'_, AppState>, path: String, from: i64, to: i64) -> AppResult<()> {
+pub async fn planner_export_ics(state: State<'_, AppState>, grants: State<'_, crate::platform::file_grants::FileGrants>, grant: String, from: i64, to: i64) -> AppResult<()> {
+    let path = grants.take(&grant, crate::platform::file_grants::Purpose::Save("ics"))?;
     let ics = planner::export_ics(&state.db, state.clock.as_ref(), from, to)?;
-    planner::write_ics(&path, &ics)
+    planner::write_ics(&path.to_string_lossy(), &ics)
 }
 
 #[tauri::command]

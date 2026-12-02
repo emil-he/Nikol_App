@@ -5,6 +5,7 @@ pub mod cheatsheets;
 pub mod core;
 pub mod courses;
 pub mod documents;
+pub mod files;
 pub mod insights;
 pub mod planner;
 pub mod practice;

@@ -23,9 +23,17 @@ pub async fn document_versions(state: State<'_, AppState>, document_id: String) 
 }
 
 #[tauri::command]
-pub async fn document_import(state: State<'_, AppState>, course_id: String, path: String, options: Option<ImportOptions>) -> AppResult<ImportOutcome> {
+pub async fn document_import(
+    state: State<'_, AppState>,
+    grants: State<'_, crate::platform::file_grants::FileGrants>,
+    course_id: String,
+    grant: String,
+    options: Option<ImportOptions>,
+) -> AppResult<ImportOutcome> {
+    // The path comes from a Rust-side dialog or drag-drop grant, never from the renderer (L3).
+    let path: PathBuf = grants.take(&grant, crate::platform::file_grants::Purpose::Import)?;
     let (db, clock, paths) = (state.db.clone(), state.clock.clone(), state.paths.clone());
-    blocking(move || svc::import_file(&db, clock.as_ref(), &paths, &course_id, &PathBuf::from(path), options.unwrap_or_default())).await
+    blocking(move || svc::import_file(&db, clock.as_ref(), &paths, &course_id, &path, options.unwrap_or_default())).await
 }
 
 #[tauri::command]

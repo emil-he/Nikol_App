@@ -74,7 +74,7 @@ export interface History {
 export const analyticsApi = {
   time: (spec: RangeSpec) => call<TimeAnalytics>("time_analytics", { spec }),
   history: (spec: RangeSpec) => call<History>("time_history", { spec }),
-  exportCsv: (spec: RangeSpec, path: string) => call<number>("time_export_csv", { spec, path }),
+  exportCsv: (spec: RangeSpec, grant: string) => call<number>("time_export_csv", { spec, grant }),
 };
 
 /** Shift an anchor date (YYYY-MM-DD) by one period. Pure date math in UTC to avoid DST drift. */

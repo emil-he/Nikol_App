@@ -3,7 +3,7 @@ import { fmtMonthYearKey } from "@/lib/dates";
 import * as React from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { filesApi } from "@/lib/ipc/files";
 import { CalendarRange, ChevronLeft, ChevronRight, CircleDotDashed, ClipboardCheck, Download, ListPlus, Plus, RefreshCw, Undo2 } from "lucide-react";
 import { Page } from "@/app/shell/AppShell";
 import { ToolbarSlot } from "@/app/shell/Toolbar";
@@ -158,9 +158,9 @@ export function PlannerPage() {
 
   const exportIcs = async () => {
     try {
-      const path = await saveDialog({ defaultPath: "studyspace-plan.ics", filters: [{ name: "Calendar", extensions: ["ics"] }] });
-      if (!path) return;
-      await plannerApi.planner.exportIcs(path, from, Math.max(to, from + 28 * 86_400_000));
+      const grant = await filesApi.pickSave("ics", "studyspace-plan.ics");
+      if (!grant) return;
+      await plannerApi.planner.exportIcs(grant.token, from, Math.max(to, from + 28 * 86_400_000));
       toast.success("Exported study blocks to .ics");
     } catch (e) {
       toast.error(errMsg(e));

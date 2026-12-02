@@ -129,8 +129,8 @@ pub async fn time_analytics(state: State<'_, AppState>, spec: RangeSpec) -> AppR
 
 /// Write the CSV to a path the user picked in the native save dialog.
 #[tauri::command]
-pub async fn time_export_csv(state: State<'_, AppState>, spec: RangeSpec, path: String) -> AppResult<i64> {
-    let p = std::path::PathBuf::from(&path);
+pub async fn time_export_csv(state: State<'_, AppState>, grants: State<'_, crate::platform::file_grants::FileGrants>, spec: RangeSpec, grant: String) -> AppResult<i64> {
+    let p = grants.take(&grant, crate::platform::file_grants::Purpose::Save("csv"))?;
     if p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("csv")) != Some(true) {
         return Err(AppError::invalid("Export files must use the .csv extension."));
     }

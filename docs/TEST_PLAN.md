@@ -85,3 +85,23 @@ Additional spec acceptance checks: assessment scope 4 of 12 chapters (§4); edit
 ## 5. Definition of done (per feature)
 
 UI (all states: empty, loading, error, offline) · persistence · server-side validation · tests (unit + relevant acceptance) · docs updated · builds actually run where available · live vs mock status recorded · known failures disclosed · design-review checklist (DESIGN_SYSTEM §10) passed in light and dark.
+
+## 6. Phase 5 tests (documents, retrieval, AI) — 2026-12-02
+
+`cargo test --lib`: **75 passed** on the Phase 5 branch (25 pre-existing + 50 new). `npx vitest run`: 4 passed (`features/tutor/markdown.test.ts`).
+
+| Spec ID | Covered by | Status |
+|---|---|---|
+| T01 no cross-course retrieval | `services::ai_context::tests::t01_two_courses_with_same_chapter_never_share_context`, `services::documents::tests::search_never_crosses_courses_and_respects_exam_scope` | Passing |
+| T02 duplicate PDF / new version | `services::documents::tests::text_import_indexes_and_duplicate_is_detected`, `new_version_keeps_old_citations_resolvable` | Passing |
+| T03 scan / corrupted / malicious upload | `rejects_unsafe_and_mislabelled_files`, `pdf_flow_detects_scans_and_accepts_manual_text`, `domain::chunking::tests::quality_detects_scans_and_garbage`; corrupted/password PDFs fail visibly via `describePdfError` | Passing (renderer path manually verified with a synthetic scan fixture) |
+| T04 strict slides vs contradictory notes | `services::ai_context::tests::t04_exam_scope_uses_slides_and_puts_examinable_first`, `domain::ai_contracts::tests::supporting_notes_cannot_set_exam_scope` | Passing |
+| T05 invalid score / fabricated chunk | `domain::ai_contracts::tests::{fabricated_chunk_and_bad_points_are_rejected, evaluation_awards_are_bounded_and_score_is_backend_computed}`, `providers::ai::mock::tests::injected_invalid_output_is_caught_by_validators` | Passing (validators; persistence path lands with Phase 6 grading) |
+| T06 quota / expired login / offline | `services::tutor::tests::t06_failures_leave_a_marked_draft_and_app_state_intact`, `providers::ai::chatgpt::tests::{usage_limit_marks_connection_and_is_not_retried, terminal_refresh_error_requires_reauth}`, `providers::ai::tests::retries_only_retryable_errors` | Passing (fake server / mock) |
+| T27 prompt injection in a document | `services::ai_context::tests::t27_injected_instructions_stay_inside_neutralized_data`, `services::tutor::tests::t27_prompt_injection_in_material_changes_nothing`, `providers::ai::prompts::tests::templates_are_embedded_and_warn_about_untrusted_data` | Passing |
+
+Other new suites: chunking bounds/overlap/page labels (5), FTS injection safety (2), strict JSON schemas (2), structured-output fallback + refresh rotation against a local fake HTTP server (5), demo provider (4), tutor citations/idempotency/abstention (3), inventory proposals (1), connection status/disconnect (1), purge → "Source unavailable" (1).
+
+**Manual (Windows 11 debug build, synthetic fixtures from `scripts/dev/make_fixture_pdf.py`):** PDF import → PDF.js extraction (5 pages; printed labels i, ii, 1, 2, 3 stored exactly) → Ready; scanned PDF → "Scan — needs text" with manual-text workaround; source viewer renders pages under the production CSP; demo topic suggestions arrive as proposed + Demo; demo tutor answer streams with validated citations; a citation chip opens the exact page.
+
+**Not yet verified:** live ChatGPT in-app sign-in, a live tutor answer, json_schema support with plan tokens, revocation — pending a session with the owner. macOS (WKWebView) behaviour of the PDF.js legacy build — pending a real-Mac smoke test.

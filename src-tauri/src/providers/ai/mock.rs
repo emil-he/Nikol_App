@@ -115,7 +115,8 @@ impl MockProvider {
                     .max_by_key(|s| terms.iter().filter(|t| s.to_lowercase().contains(t.as_str())).count())
                     .cloned()
                     .unwrap_or_else(|| first_sentence(&e.text));
-                text.push_str(&format!("- “{}” [{}]\n", best.trim(), e.label));
+                let quote = best.split_whitespace().collect::<Vec<_>>().join(" ");
+                text.push_str(&format!("- “{}” [{}]\n", quote, e.label));
                 shown += 1;
                 if shown == 3 {
                     break;

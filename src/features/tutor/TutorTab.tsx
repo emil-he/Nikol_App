@@ -398,7 +398,8 @@ export function TutorTab({ course, onAddToCheatSheet }: TutorTabProps) {
               </Button>
             ) : (
               <Button type="submit" variant="primary" icon={<Send />} disabled={!draft.trim()}>
-                Send <Kbd className="ml-1 bg-accent-hover text-accent-fg">{shortcutLabel("mod+enter")}</Kbd>
+                Send
+                {draft.trim() && <Kbd className="ml-1 bg-white/20 text-accent-fg">{shortcutLabel("mod+enter")}</Kbd>}
               </Button>
             )}
           </div>

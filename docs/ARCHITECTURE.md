@@ -135,3 +135,27 @@ All long operations must be cancellable and leave state recoverable.
 - `platform::files::resolve_managed` rejects absolute paths and any non-`Normal` component (`..`, root, prefix) — unit-tested.
 - Files are removed only after the DB transaction that dereferences them commits.
 - App data dir comes from Tauri (`app_data_dir()`), never hardcoded.
+
+## 11. Documents, retrieval and AI (Phase 5)
+
+```text
+MaterialsPanel ──document_import──▶ services::documents ──▶ files/<course>/<sha256>.<ext> + document_version(queued)
+ExtractionWorker (PDF.js, renderer) ◀─document_read_bytes── raw bytes
+ExtractionWorker ──document_ingest_pages──▶ domain::chunking ──▶ document_chunk + chunk_fts (one transaction)
+TutorTab ──tutor_send──▶ services::tutor ──▶ services::ai_context (course-scoped FTS5 + policy) ──▶ providers::ai::Provider
+                                     ◀── ai://stream/<requestId> events ──┘          (ChatGPT plan | Demo)
+```
+
+| Module | Responsibility |
+|---|---|
+| `domain/chunking.rs` | Page-bound, paragraph-aware chunks (400–800 tokens, limited overlap); page quality (ok / low_text / garbled); scan verdict |
+| `domain/fts.rs` | Injection-safe FTS5 MATCH expressions (quoted alphanumeric terms, bound parameter) |
+| `domain/ai_contracts.rs` | §6.3 contracts + validators (questions, evaluations, inventory, tasks, cheat entries), duplicate detection, JSON extraction |
+| `services/documents.rs` | Import (signature/size validation, dedupe, versions), extraction state machine, ingest, manual text, soft delete/purge, scoped search, source resolution |
+| `services/ai_context.rs` | Context assembly (preferences, course instructions, policy rules, evidence, topic history), untrusted-data delimiting, "what will be sent" preview |
+| `services/ai_connection.rs` | Sign-in flow, status, models, disconnect/revoke |
+| `services/tutor.rs` | Conversations/messages, persisted streaming, citation validation, abstention |
+| `services/inventory.rs` | Topic proposals (always `proposed`, linked to evidence) |
+| `providers/ai/*` | `Provider` dispatch, ChatGPT plan provider, demo provider, schemas, prompts, keychain token store |
+
+`AiState` is a second Tauri-managed state (next to `AppState`), holding the provider and per-request cancel flags. Renderer-wide singletons mounted in `App.tsx`: `ExtractionWorker` (PDF queue) and `SourceViewerHost` (global viewer opened with `openSource({versionId, pageIndex, chunkId})`, reusable by practice/feedback screens via `SourceChip`).

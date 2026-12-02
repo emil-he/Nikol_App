@@ -337,7 +337,7 @@ export function TopicInventory({ course, chapterId, chapters }: { course: Course
                   <Badge>{CONCEPT_LABELS[t.conceptType]}</Badge>
                   {t.origin === "demo" && <ProvenanceChip kind="demo" />}
                   {t.origin === "ai" && <ProvenanceChip kind="generated" />}
-                  {t.sourceChunkIds.length > 0 && <span className="text-caption text-fg-tertiary">{t.sourceChunkIds.length} sources</span>}
+                  {t.sourceChunkIds.length > 0 && <span className="text-caption text-fg-tertiary">{t.sourceChunkIds.length === 1 ? "1 source" : `${t.sourceChunkIds.length} sources`}</span>}
                   <Button size="icon-sm" variant="ghost" aria-label={`Confirm ${t.title}`} onClick={() => setStatus.mutate({ ids: [t.id], status: "confirmed" })}>
                     <Check />
                   </Button>

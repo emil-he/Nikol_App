@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Field, SearchInput, Select, Textarea, Input } from "@/components/ui/field";
 import { Card, EmptyState, ErrorState, Segmented, Skeleton } from "@/components/ui/misc";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Popover, PopoverContent, PopoverTrigger, Tooltip } from "@/components/ui/overlay";
+import { useLocation, useNavigate } from "react-router-dom";
 import { StatusChip } from "@/components/ui/status";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -115,6 +116,7 @@ function EntryCard({
 
   return (
     <article
+      id={`entry-${entry.id}`}
       tabIndex={0}
       aria-label={`${entry.title}${entry.pinned ? ", pinned" : ""}`}
       onKeyDown={(e) => {
@@ -128,8 +130,8 @@ function EntryCard({
         }
       }}
       className={cn(
-        "rounded-lg border border-line bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
-        compact ? "px-4 py-3" : "px-5 py-4",
+        "rounded-lg border border-line bg-surface focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+        compact ? "mb-3 break-inside-avoid px-4 py-3" : "px-5 py-4",
       )}
     >
       <header className="flex items-start gap-2">
@@ -177,17 +179,14 @@ function EntryCard({
                 Unpin
               </MenuItem>
             )}
-            {canReorder && (
-              <>
-                <MenuSeparator />
-                <MenuItem icon={<ArrowUp />} onSelect={() => onMove(-1)}>
-                  Move up
-                </MenuItem>
-                <MenuItem icon={<ArrowDown />} onSelect={() => onMove(1)}>
-                  Move down
-                </MenuItem>
-              </>
-            )}
+            <MenuSeparator />
+            <MenuItem icon={<ArrowUp />} disabled={!canReorder} onSelect={() => onMove(-1)}>
+              Move up
+            </MenuItem>
+            <MenuItem icon={<ArrowDown />} disabled={!canReorder} onSelect={() => onMove(1)}>
+              Move down
+            </MenuItem>
+            {!canReorder && <p className="px-2 pb-1 text-caption font-normal text-fg-tertiary">Choose a single sheet and clear search to reorder.</p>}
             <MenuSeparator />
             <MenuItem icon={<Trash2 />} destructive onSelect={() => archive.mutate()}>
               Remove
@@ -267,9 +266,10 @@ function SuggestPanel({ courseId, sheets, defaultSheetId, onClose }: { courseId:
         Suggest an entry
       </h3>
       <p className="text-callout text-fg-secondary">The suggestion is built from this course's materials. You review and edit it before anything is saved.</p>
-      <Field label="Topic" optional>
+      <p className="text-caption font-normal text-fg-tertiary">Choose a topic or describe what to cover (or both).</p>
+      <Field label="Topic">
         <Select value={topicId} onChange={(e) => setTopicId(e.target.value)}>
-          <option value="">Any — use the text below</option>
+          <option value="">No topic — use the text below</option>
           {(topics.data ?? [])
             .filter((t) => t.inventoryStatus === "confirmed")
             .map((t) => (
@@ -279,7 +279,7 @@ function SuggestPanel({ courseId, sheets, defaultSheetId, onClose }: { courseId:
             ))}
         </Select>
       </Field>
-      <Field label="What should it cover?" optional help="Paste a passage or describe the point to condense.">
+      <Field label="What should it cover?" help="Paste a passage or describe the point to condense.">
         <Textarea rows={3} value={material} onChange={(e) => setMaterial(e.target.value)} />
       </Field>
       <ContextDisclosure courseId={courseId} purpose="cheatsheet" query={topicTitle ?? (material.slice(0, 200) || null)} />
@@ -373,6 +373,9 @@ function CourseCheatSheets({ courseId }: { courseId: string }) {
   const [search, setSearch] = React.useState("");
   const [creating, setCreating] = React.useState<"none" | "new" | "suggest">("none");
   const searchRef = React.useRef<HTMLInputElement>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const focusEntry = new URLSearchParams(location.search).get("entry");
 
   const query: EntryQuery = { courseId, sheetId, view, chapterIds, search: search.trim() || null };
   const entries = useQuery({ queryKey: cheatKeys.entries(query), queryFn: () => cheatApi.entries(query) });
@@ -391,6 +394,25 @@ function CourseCheatSheets({ courseId }: { courseId: string }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // Deep link (?entry=…) from "View" toasts and "In cheat sheet" buttons: show it, focus it.
+  React.useEffect(() => {
+    if (!focusEntry || entries.isLoading) return;
+    if (!list.some((e) => e.id === focusEntry)) {
+      if (sheetId || view !== "all" || search) {
+        setSheetId(null);
+        setView("all");
+        setSearch("");
+      }
+      return;
+    }
+    const el = document.getElementById(`entry-${focusEntry}`);
+    if (el) {
+      el.scrollIntoView({ block: "center" });
+      el.focus({ preventScroll: true });
+      navigate({ search: "" }, { replace: true });
+    }
+  }, [focusEntry, entries.isLoading, list, sheetId, view, search, navigate]);
 
   const reorder = useMutation({
     mutationFn: (ids: string[]) => cheatApi.reorder(sheetId!, ids),
@@ -481,6 +503,7 @@ function CourseCheatSheets({ courseId }: { courseId: string }) {
         </div>
       )}
 
+      <div className={cn("flex w-full flex-col gap-4", compact ? "max-w-wide" : "mx-auto max-w-[760px]")}>
       {creating === "new" && (
         <EntryForm
           courseId={courseId}
@@ -518,13 +541,14 @@ function CourseCheatSheets({ courseId }: { courseId: string }) {
           {search.trim() ? `No entries match “${search.trim()}”.` : view === "chapters" && chapterIds.length === 0 ? "Pick one or more chapters." : "No entries in this view."}
         </p>
       ) : (
-        <div className={cn("flex flex-col", compact ? "gap-2" : "gap-3")} aria-live="polite">
+        <div className={cn(compact ? "gap-4 lg:columns-2" : "flex flex-col gap-3")} aria-live="polite">
           <p className="sr-only">{list.length} entries</p>
           {list.map((e, i) => (
             <EntryCard key={e.id} entry={e} compact={compact} sheets={sheetList} canReorder={canReorder} onMove={(d) => move(i, d)} />
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }

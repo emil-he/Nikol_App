@@ -8,7 +8,7 @@ import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { requestId } from "@/lib/ipc/client";
 import { cheatApi, cheatKeys, type CheatDraft, type CheatEntry, type DraftSource } from "@/lib/ipc/cheatsheets";
-import { DuplicatePrompt, EntryForm, errMsg } from "./parts";
+import { DuplicatePrompt, EntryForm, entryHref, errMsg } from "./parts";
 
 /**
  * Contract with Phase 6 (practice) and the tutor. Do not change without
@@ -30,63 +30,76 @@ function lookupIds(s: CheatSource) {
   }
 }
 
-/** Selected text inside the page, if any (used for chat sources). */
 function currentSelection(): string {
   return window.getSelection()?.toString().trim() ?? "";
 }
 
 /**
- * "Add to cheat sheet" (DESIGN_SYSTEM §6.10 item 4). Before feedback the popover
- * offers a question-only placeholder (default) or revealing the answer, which
- * makes the attempt assisted. AI-generated content is previewed (editable)
- * before saving. Saves are idempotent; normalized duplicates offer
- * Merge / Keep both / Cancel. After saving the button reads "In cheat sheet".
+ * "Add to cheat sheet" (DESIGN_SYSTEM §6.10 item 4; design review #7).
+ * - Question before feedback: a small choice — question-only placeholder (default)
+ *   or reveal the answer (warns that the attempt becomes assisted).
+ * - Otherwise the editable preview opens directly. With `previewPlacement="inline"`
+ *   (tutor) it renders under the trigger in the page; in the popover placement
+ *   outside clicks and Esc can't dismiss it, so edits are never lost.
+ * - Saves are idempotent; duplicates offer Merge (with preview) / Keep both / Cancel.
+ * - Saved: the button reads "In cheat sheet" and opens the entry.
  */
-export function AddToCheatSheetButton({ source, size = "sm", className }: { source: CheatSource; size?: "sm" | "md"; className?: string }) {
+export function AddToCheatSheetButton({
+  source,
+  size = "sm",
+  className,
+  previewPlacement = "popover",
+}: {
+  source: CheatSource;
+  size?: "sm" | "md";
+  className?: string;
+  previewPlacement?: "popover" | "inline";
+}) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const ids = lookupIds(source);
-  const existing = useQuery({
-    queryKey: cheatKeys.lookup(source.courseId, ids.key),
-    queryFn: () => cheatApi.lookup(source.courseId, ids),
-  });
+  const existing = useQuery({ queryKey: cheatKeys.lookup(source.courseId, ids.key), queryFn: () => cheatApi.lookup(source.courseId, ids) });
   const [open, setOpen] = React.useState(false);
-  const sheets = useQuery({ queryKey: cheatKeys.sheets(source.courseId), queryFn: () => cheatApi.sheets(source.courseId), enabled: open });
   const [mode, setMode] = React.useState<"placeholder" | "reveal">("placeholder");
   const [draft, setDraft] = React.useState<CheatDraft | null>(null);
+  const [selectionUsed, setSelectionUsed] = React.useState(false);
   const [duplicate, setDuplicate] = React.useState<{ existing: CheatEntry; draft: CheatDraft } | null>(null);
+  const sheets = useQuery({ queryKey: cheatKeys.sheets(source.courseId), queryFn: () => cheatApi.sheets(source.courseId), enabled: open || !!draft });
   const rid = React.useRef(requestId());
-  const chatText = React.useRef("");
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: cheatKeys.all });
-  const reset = () => {
+  const close = () => {
+    setOpen(false);
     setDraft(null);
     setDuplicate(null);
     setMode("placeholder");
     rid.current = requestId();
+    window.setTimeout(() => triggerRef.current?.focus(), 0);
   };
+  const savedToast = (e: CheatEntry, merged: boolean) =>
+    toast.success(merged ? "Merged into the existing entry" : "Added to cheat sheet", { label: "View", run: () => navigate(entryHref(e)) });
 
   const saveDirect = useMutation({
     mutationFn: async ({ d, keepBoth }: { d: CheatDraft; keepBoth: boolean }) => ({ d, out: await cheatApi.save(d, { keepBoth, requestId: rid.current }) }),
     onSuccess: ({ d, out }) => {
       if (out.status === "duplicate" && out.existing) {
+        setOpen(true);
         setDuplicate({ existing: out.existing, draft: d });
         return;
       }
       invalidate();
-      setOpen(false);
-      reset();
-      toast.success("Added to cheat sheet", { label: "Open", run: () => navigate(`/courses/${source.courseId}/cheatsheets`) });
+      savedToast(out.entry!, false);
+      close();
     },
     onError: (e) => toast.error(errMsg(e)),
   });
   const merge = useMutation({
     mutationFn: () => cheatApi.merge(duplicate!.existing.id, duplicate!.draft, rid.current),
-    onSuccess: () => {
+    onSuccess: (e) => {
       invalidate();
-      setOpen(false);
-      reset();
-      toast.success("Merged into the existing entry");
+      savedToast(e, true);
+      close();
     },
     onError: (e) => toast.error(errMsg(e)),
   });
@@ -96,22 +109,25 @@ export function AddToCheatSheetButton({ source, size = "sm", className }: { sour
     mutationFn: async () => {
       let ds: DraftSource;
       if (source.kind === "question") {
-        if (!source.answerVisible && mode === "reveal") {
-          await source.onRevealRequest?.();
-        }
+        if (!source.answerVisible && mode === "reveal") await source.onRevealRequest?.();
         const withAnswer = source.answerVisible || mode === "reveal";
         ds = { kind: "question", courseId: source.courseId, questionId: source.questionId, attemptId: source.attemptId, mode: withAnswer ? "with_answer" : "placeholder" };
       } else if (source.kind === "feedback") {
         ds = { kind: "feedback", courseId: source.courseId, attemptId: source.attemptId };
       } else {
-        ds = { kind: "chat", courseId: source.courseId, messageId: source.messageId, text: chatText.current || source.text };
+        const sel = currentSelection();
+        const part = sel && source.text.includes(sel) ? sel : "";
+        setSelectionUsed(!!part);
+        ds = { kind: "chat", courseId: source.courseId, messageId: source.messageId, text: part || source.text };
       }
       return cheatApi.draft(ds);
     },
     onSuccess: (d) => {
       if (d.requiresPreview) {
         setDraft(d);
+        setOpen(previewPlacement === "popover");
       } else {
+        setOpen(false);
         saveDirect.mutate({ d, keepBoth: false });
       }
     },
@@ -119,15 +135,15 @@ export function AddToCheatSheetButton({ source, size = "sm", className }: { sour
   });
 
   const saved = existing.data;
-  if (saved) {
+  if (saved && !draft) {
     return (
       <Button
         size={size}
         variant="secondary"
         icon={<Check />}
         className={className}
-        onClick={() => navigate(`/courses/${source.courseId}/cheatsheets`)}
-        aria-label={`In cheat sheet: ${saved.title}. Open cheat sheet`}
+        onClick={() => navigate(entryHref(saved))}
+        aria-label={`In cheat sheet: ${saved.title}. Open the entry`}
       >
         In cheat sheet
       </Button>
@@ -136,50 +152,74 @@ export function AddToCheatSheetButton({ source, size = "sm", className }: { sour
 
   const needsChoice = source.kind === "question" && !source.answerVisible;
   const busy = prepare.isPending || saveDirect.isPending;
+  const caption =
+    source.kind === "chat" ? (selectionUsed ? "Saving the text you selected." : "Saving the whole answer. Select text first to save only part of it.") : undefined;
+
+  const preview = draft && (
+    <EntryForm
+      courseId={source.courseId}
+      draft={draft}
+      sheets={sheets.data ?? []}
+      proposed
+      bare={previewPlacement === "popover"}
+      caption={caption}
+      saveLabel="Save to cheat sheet"
+      onSaved={savedToast}
+      onDone={close}
+      onCancel={close}
+    />
+  );
+
+  if (previewPlacement === "inline" && draft) {
+    return <div className={cn("w-full max-w-reading", className)}>{preview}</div>;
+  }
+
+  const trigger = (
+    <Button
+      ref={triggerRef}
+      size={size}
+      variant="secondary"
+      icon={<NotebookPen />}
+      className={className}
+      loading={busy && !open}
+      onClick={needsChoice ? undefined : () => prepare.mutate()}
+    >
+      Add to cheat sheet
+    </Button>
+  );
+
+  // Without a choice to make and nothing to show, no popover is needed.
+  if (!needsChoice && !open) return trigger;
 
   return (
     <Popover
       open={open}
       onOpenChange={(o) => {
-        if (o && source.kind === "chat") chatText.current = currentSelection();
-        setOpen(o);
-        if (!o) reset();
+        if (o) setOpen(true);
+        else if (!draft) close();
       }}
     >
-      <PopoverTrigger asChild>
-        <Button size={size} variant="secondary" icon={<NotebookPen />} className={className}>
-          Add to cheat sheet
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" side="top" className={cn(draft ? "w-[560px]" : "w-80")}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent
+        align="start"
+        side="top"
+        className={cn(draft ? "w-[560px]" : "w-80")}
+        // An open editor must not be dismissed by a stray click or Esc (edits would be lost).
+        onInteractOutside={(e) => draft && e.preventDefault()}
+        onEscapeKeyDown={(e) => draft && e.preventDefault()}
+      >
         {duplicate ? (
           <DuplicatePrompt
             existing={duplicate.existing}
+            incomingHtml={duplicate.draft.bodyHtml}
             busy={merge.isPending || saveDirect.isPending}
             onMerge={() => merge.mutate()}
             onKeepBoth={() => saveDirect.mutate({ d: duplicate.draft, keepBoth: true })}
-            onCancel={() => setDuplicate(null)}
+            onCancel={close}
           />
         ) : draft ? (
-          <div className="max-h-[70vh] overflow-y-auto">
-            <EntryForm
-              courseId={source.courseId}
-              draft={draft}
-              sheets={sheets.data ?? []}
-              proposed={draft.origin !== "correct_answer" || draft.isDemo}
-              bare
-              onDone={() => {
-                setOpen(false);
-                reset();
-              }}
-              onCancel={() => {
-                setOpen(false);
-                reset();
-              }}
-              saveLabel="Save to cheat sheet"
-            />
-          </div>
-        ) : needsChoice ? (
+          <div className="max-h-[70vh] overflow-y-auto">{preview}</div>
+        ) : (
           <form
             className="flex flex-col gap-3"
             onSubmit={(e) => {
@@ -212,21 +252,6 @@ export function AddToCheatSheetButton({ source, size = "sm", className }: { sour
               </Button>
             </div>
           </form>
-        ) : (
-          <div className="flex flex-col gap-3">
-            <p className="text-callout text-fg-secondary">
-              {source.kind === "chat"
-                ? chatText.current
-                  ? "Save the selected text. You can edit it before saving."
-                  : "Save this answer. Tip: select part of it first to save only that."
-                : "Save this question with its answer and explanation. You can edit it before saving."}
-            </p>
-            <div className="flex justify-end">
-              <Button size="sm" variant="primary" loading={busy} onClick={() => prepare.mutate()}>
-                Continue
-              </Button>
-            </div>
-          </div>
         )}
       </PopoverContent>
     </Popover>

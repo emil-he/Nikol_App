@@ -17,7 +17,6 @@ use serde::{Deserialize, Serialize};
 
 pub const CATEGORIES: [&str; 9] = ["definition", "comparison", "list", "procedure", "formula", "case", "explanation", "mnemonic", "custom"];
 const ORIGINS: [&str; 6] = ["user", "ai_feedback", "chat", "question", "question_placeholder", "correct_answer"];
-pub const PLACEHOLDER_NOTE: &str = "The answer will be added after you submit.";
 
 // ---------------------------------------------------------------------------
 // DTOs
@@ -167,13 +166,29 @@ fn clean_title(t: &str) -> AppResult<String> {
     Ok(t.to_string())
 }
 
-fn truncate_title(s: &str) -> String {
+/// Collapse whitespace, drop a trailing colon, and shorten at a word boundary with "…".
+pub fn truncate_words(s: &str, max: usize) -> String {
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    if s.chars().count() <= 160 {
+    let s = s.trim_end_matches([':', ' ']).to_string();
+    if s.chars().count() <= max {
         return s;
     }
-    let cut: String = s.chars().take(157).collect();
-    format!("{}…", cut.trim_end())
+    let cut: String = s.chars().take(max.saturating_sub(1)).collect();
+    let at = cut.rfind(' ').filter(|&i| i > max / 2).unwrap_or(cut.len());
+    format!("{}…", cut[..at].trim_end_matches([',', ';', ':', ' ', '-', '—']))
+}
+
+const QUESTION_TITLE_MAX: usize = 120;
+const SHORT_TITLE_MAX: usize = 60;
+
+/// The question is shown in the body only when the title couldn't hold all of it.
+fn question_block_if_truncated(question: &str) -> String {
+    let full = question.split_whitespace().collect::<Vec<_>>().join(" ");
+    if truncate_words(&full, QUESTION_TITLE_MAX) == full.trim_end_matches([':', ' ']) {
+        String::new()
+    } else {
+        question_block(question)
+    }
 }
 
 fn validate_category(c: &str) -> AppResult<()> {
@@ -634,7 +649,7 @@ pub fn draft_from_source(db: &Db, src: &DraftSource) -> AppResult<CheatDraft> {
                 chapter_id: q.chapter_id.clone(),
                 topic_id: q.topic_id.clone(),
                 category: category_for_concept(q.concept.as_deref()),
-                title: truncate_title(&q.text),
+                title: truncate_words(&q.text, QUESTION_TITLE_MAX),
                 body_html: String::new(),
                 sources: q.sources.clone(),
                 origin: String::new(),
@@ -648,7 +663,7 @@ pub fn draft_from_source(db: &Db, src: &DraftSource) -> AppResult<CheatDraft> {
             match mode.as_str() {
                 "placeholder" => Ok(CheatDraft {
                     // Question only — by construction no answer, rubric or correct choice.
-                    body_html: format!("{}<p><em>{PLACEHOLDER_NOTE}</em></p>", question_block(&q.text)),
+                    body_html: question_block_if_truncated(&q.text),
                     origin: "question_placeholder".into(),
                     ..base
                 }),
@@ -662,7 +677,7 @@ pub fn draft_from_source(db: &Db, src: &DraftSource) -> AppResult<CheatDraft> {
                     }
                     let a = answer_content(c, question_id, attempt_id.as_deref(), &q)?;
                     Ok(CheatDraft {
-                        body_html: format!("{}{}", question_block(&q.text), a.html),
+                        body_html: format!("{}{}", question_block_if_truncated(&q.text), a.html),
                         origin: "correct_answer".into(),
                         is_demo: base.is_demo || a.is_demo,
                         requires_preview: a.from_ai,
@@ -688,8 +703,8 @@ pub fn draft_from_source(db: &Db, src: &DraftSource) -> AppResult<CheatDraft> {
                 chapter_id: q.chapter_id.clone(),
                 topic_id: q.topic_id.clone(),
                 category: category_for_concept(q.concept.as_deref()),
-                title: truncate_title(&q.text),
-                body_html: format!("{}{}", question_block(&q.text), a.html),
+                title: truncate_words(&q.text, QUESTION_TITLE_MAX),
+                body_html: format!("{}{}", question_block_if_truncated(&q.text), a.html),
                 sources: a.sources,
                 origin: "ai_feedback".into(),
                 origin_question_id: Some(question_id),
@@ -727,7 +742,7 @@ pub fn draft_from_source(db: &Db, src: &DraftSource) -> AppResult<CheatDraft> {
                 topic_id: None,
                 category: "explanation".into(),
                 // Strip Markdown markup (**, *, `, #, list markers) from the title via the safe converter.
-                title: truncate_title(&to_plain_text(&markdown_to_html(first_sentence.trim_start_matches(['#', '-', '•', ' '])))),
+                title: truncate_words(&to_plain_text(&markdown_to_html(first_sentence.trim_start_matches(['#', '-', '•', ' ']))), SHORT_TITLE_MAX),
                 body_html: markdown_to_html(text),
                 sources: srcs.into_iter().map(|s| SourceRef { document_version_id: s.document_version_id, chunk_id: s.chunk_id, page_index: s.page_index }).collect(),
                 origin: "chat".into(),
@@ -949,7 +964,7 @@ pub fn entry_add_answer(db: &Db, clock: &dyn Clock, id: &str) -> AppResult<Cheat
         let body = if e.edited {
             format!("{}<hr><h3>Answer</h3>{}", e.body_html, a.html)
         } else {
-            format!("{}{}", question_block(&q.text), a.html)
+            format!("{}{}", question_block_if_truncated(&q.text), a.html)
         };
         let body = sanitize_html(&body);
         let text = to_plain_text(&body);
@@ -1077,7 +1092,7 @@ pub async fn suggest(db: &Db, provider: Provider, input: &SuggestInput, request_
         chapter_id,
         topic_id: input.topic_id.clone(),
         category,
-        title: truncate_title(&out.value.title),
+        title: truncate_words(&out.value.title, SHORT_TITLE_MAX),
         body_html: markdown_to_html(&out.value.body),
         sources: out.value.sources.clone(),
         origin: "ai_feedback".into(),
@@ -1267,7 +1282,8 @@ mod tests {
         let d = draft_from_source(&db, &src).unwrap();
         assert_eq!(d.origin, "question_placeholder");
         assert!(!d.body_html.contains("SECRET_RUBRIC"));
-        assert!(d.body_html.contains("What is WACC?"));
+        assert_eq!(d.title, "What is WACC?");
+        assert!(d.body_html.is_empty(), "short questions are not repeated in the body");
         // The answer is refused before submission/reveal, both as a draft and on save.
         let with = DraftSource::Question { course_id: course.clone(), question_id: "q1".into(), attempt_id: None, mode: "with_answer".into() };
         assert_eq!(draft_from_source(&db, &with).unwrap_err().code, ErrorCode::PermissionDenied);
@@ -1377,8 +1393,18 @@ mod tests {
         let d = draft_from_source(&db, &DraftSource::Chat { course_id: course, message_id: "m1".into(), text: "**Debt is cheaper** for `two` reasons:
 
 - one".into() }).unwrap();
-        assert_eq!(d.title, "Debt is cheaper for two reasons:");
+        assert_eq!(d.title, "Debt is cheaper for two reasons");
         assert!(d.body_html.contains("<strong>Debt is cheaper</strong>"));
+    }
+
+    #[test]
+    fn titles_cut_at_word_boundaries() {
+        assert_eq!(
+            truncate_words("The payback period is the time until cumulative cash flows recover the initial investment.", 60),
+            "The payback period is the time until cumulative cash flows…"
+        );
+        assert_eq!(truncate_words("Short title:", 60), "Short title");
+        assert!(truncate_words(&"word ".repeat(40), 60).chars().count() <= 60);
     }
 
     #[test]

@@ -28,7 +28,11 @@ vi.mock("@tauri-apps/api/core", () => ({
     calls.push({ cmd, args });
     if (cmd === "cheat_entry_lookup") return null;
     if (cmd === "cheat_sheet_list") return [];
-    if (cmd === "cheat_entry_draft") return draft((args.source as { mode: string }).mode);
+    if (cmd === "cheat_entry_draft") {
+      const src = args.source as { kind: string; mode?: string };
+      if (src.kind === "chat") return { ...draft("with_answer"), origin: "chat", title: "Debt is cheaper", requiresPreview: true, isDemo: true };
+      return draft(src.mode!);
+    }
     if (cmd === "cheat_entry_save") return { status: "created", entry: { id: "e1", title: "What is WACC?" }, existing: null };
     throw new Error(`unexpected ${cmd}`);
   }),
@@ -80,5 +84,21 @@ describe("AddToCheatSheetButton before feedback", () => {
     expect(reveal).toHaveBeenCalledOnce();
     expect((calls[draftCall]!.args as { source: { mode: string } }).source.mode).toBe("with_answer");
     expect(order).toEqual(["reveal"]);
+  });
+});
+
+describe("AddToCheatSheetButton for tutor answers", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+
+  it("opens the editable preview inline in one click (no interstitial popover)", async () => {
+    wrap(<AddToCheatSheetButton previewPlacement="inline" source={{ kind: "chat", courseId: "c1", messageId: "m1", text: "Debt is cheaper." }} />);
+    await userEvent.click(await screen.findByRole("button", { name: /add to cheat sheet/i }));
+    expect(await screen.findByRole("form", { name: /new cheat-sheet entry/i })).toBeInTheDocument();
+    expect(screen.getByText(/saving the whole answer/i)).toBeInTheDocument();
+    const d = calls.find((c) => c.cmd === "cheat_entry_draft")!.args as { source: { kind: string; text: string } };
+    expect(d.source).toMatchObject({ kind: "chat", text: "Debt is cheaper." });
+    expect(calls.some((c) => c.cmd === "cheat_entry_save")).toBe(false);
   });
 });

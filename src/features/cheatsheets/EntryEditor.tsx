@@ -60,20 +60,20 @@ function Toolbar({ editor, onLink, onMath }: { editor: Editor; onLink: () => voi
         <Heading3 />
       </ToolButton>
       <span className="mx-1 h-4 w-px bg-line" aria-hidden />
-      <ToolButton label="Bulleted list" active={s.bullet} onClick={() => editor.chain().focus().toggleBulletList().run()}>
+      <ToolButton label="Bulleted list" shortcut="mod+shift+8" active={s.bullet} onClick={() => editor.chain().focus().toggleBulletList().run()}>
         <List />
       </ToolButton>
-      <ToolButton label="Numbered list" active={s.ordered} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
+      <ToolButton label="Numbered list" shortcut="mod+shift+7" active={s.ordered} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
         <ListOrdered />
       </ToolButton>
-      <ToolButton label="Quote" active={s.quote} onClick={() => editor.chain().focus().toggleBlockquote().run()}>
+      <ToolButton label="Quote" shortcut="mod+shift+b" active={s.quote} onClick={() => editor.chain().focus().toggleBlockquote().run()}>
         <Quote />
       </ToolButton>
-      <ToolButton label="Code" active={s.code} onClick={() => editor.chain().focus().toggleCode().run()}>
+      <ToolButton label="Code" shortcut="mod+e" active={s.code} onClick={() => editor.chain().focus().toggleCode().run()}>
         <Code />
       </ToolButton>
       <span className="mx-1 h-4 w-px bg-line" aria-hidden />
-      <ToolButton label="Link" active={s.link} onClick={onLink}>
+      <ToolButton label="Link" shortcut="mod+k" active={s.link} onClick={onLink}>
         <Link2 />
       </ToolButton>
       <ToolButton label="Insert formula (LaTeX)" onClick={onMath}>
@@ -158,7 +158,18 @@ export function EntryEditor({
   };
 
   return (
-    <div className={cn("overflow-hidden rounded-md border border-line-strong bg-surface focus-within:border-accent", className)}>
+    <div
+      className={cn("overflow-hidden rounded-md border border-line-strong bg-surface focus-within:border-accent", className)}
+      onKeyDown={(e) => {
+        // Undo/redo stay with the editor's own history (never a global undo, e.g. the planner's).
+        if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "y")) e.stopPropagation();
+        if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
+          e.preventDefault();
+          e.stopPropagation();
+          setPending({ kind: "link", value: String(editor.getAttributes("link").href ?? "") });
+        }
+      }}
+    >
       <Toolbar
         editor={editor}
         onLink={() => setPending({ kind: "link", value: String(editor.getAttributes("link").href ?? "") })}
@@ -175,12 +186,13 @@ export function EntryEditor({
             ref={pendingRef}
             inputSize="sm"
             value={pending.value}
-            placeholder={pending.kind === "link" ? "https://…" : "e.g. WACC = \\frac{E}{V} r_E + \\frac{D}{V} r_D (1 - T)"}
+            placeholder={pending.kind === "link" ? "https://…" : "e.g. \\text{WACC} = \\frac{E}{V} r_E + \\frac{D}{V} r_D (1 - T)"}
             className={pending.kind === "math" ? "font-mono" : undefined}
             onChange={(e) => setPending({ ...pending, value: e.target.value })}
             spellCheck={false}
             autoCorrect="off"
             autoCapitalize="off"
+            data-gramm="false"
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();

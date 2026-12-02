@@ -29,6 +29,7 @@ const MAX_ENTRIES: usize = 200_000;
 const DB_ENTRY: &str = "db.sqlite3";
 const MANIFEST_ENTRY: &str = "manifest.json";
 const LAST_BACKUP_KEY: &str = "last_backup_at";
+const LAST_BACKUP_PATH_KEY: &str = "last_backup_path";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -95,6 +96,8 @@ pub struct RestoreResult {
 #[serde(rename_all = "camelCase")]
 pub struct BackupStatus {
     pub last_backup_at: Option<i64>,
+    /// Where the last backup was written (shown with "Show in Finder/Explorer").
+    pub last_backup_path: Option<String>,
     pub data_dir: String,
 }
 
@@ -273,10 +276,9 @@ pub fn export(db: &Db, paths: &AppPaths, clock: &dyn Clock, app_version: &str, d
         drop(f);
         std::fs::rename(&partial, dest).map_err(io_err)?;
         db.with(|c| {
-            c.execute(
-                "INSERT INTO app_meta(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                params![LAST_BACKUP_KEY, created_at.to_string()],
-            )?;
+            for (k, v) in [(LAST_BACKUP_KEY, created_at.to_string()), (LAST_BACKUP_PATH_KEY, dest.display().to_string())] {
+                c.execute("INSERT INTO app_meta(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![k, v])?;
+            }
             Ok(())
         })?;
         Ok(BackupSummary { path: dest.display().to_string(), created_at, schema_version: manifest.schema_version, file_count: manifest.files.len() - 1, total_bytes: total })
@@ -289,8 +291,12 @@ pub fn export(db: &Db, paths: &AppPaths, clock: &dyn Clock, app_version: &str, d
 }
 
 pub fn status(db: &Db, paths: &AppPaths) -> AppResult<BackupStatus> {
-    let last: Option<String> = db.with(|c| Ok(c.query_row("SELECT value FROM app_meta WHERE key = ?1", [LAST_BACKUP_KEY], |r| r.get(0)).optional()?))?;
-    Ok(BackupStatus { last_backup_at: last.and_then(|v| v.parse().ok()), data_dir: paths.data_dir.display().to_string() })
+    let get = |k: &str| -> AppResult<Option<String>> { db.with(|c| Ok(c.query_row("SELECT value FROM app_meta WHERE key = ?1", [k], |r| r.get(0)).optional()?)) };
+    Ok(BackupStatus {
+        last_backup_at: get(LAST_BACKUP_KEY)?.and_then(|v| v.parse().ok()),
+        last_backup_path: get(LAST_BACKUP_PATH_KEY)?,
+        data_dir: paths.data_dir.display().to_string(),
+    })
 }
 
 // ---------------------------------------------------------------------------

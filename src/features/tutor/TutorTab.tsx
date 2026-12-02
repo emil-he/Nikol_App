@@ -123,7 +123,7 @@ function AssistantBody({ m, courseId }: { m: Message; courseId: string }) {
       )}
       {m.state === "complete" && !system && m.content && (
         // Phase 7: saves the selected text (or the whole answer) after an editable preview.
-        <AddToCheatSheetButton className="mt-2" source={{ kind: "chat", courseId, messageId: m.id, text: m.content }} />
+        <AddToCheatSheetButton className="mt-2" previewPlacement="inline" source={{ kind: "chat", courseId, messageId: m.id, text: m.content }} />
       )}
     </div>
   );

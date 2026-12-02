@@ -3,6 +3,7 @@ import { call } from "./client";
 /** Mirrors `src-tauri/src/services/backup.rs`. */
 export interface BackupStatus {
   lastBackupAt: number | null;
+  lastBackupPath: string | null;
   dataDir: string;
 }
 export interface BackupSummary {

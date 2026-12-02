@@ -60,7 +60,11 @@ export function CheatSheetsPage() {
                   data-course={c.color as ColorKey}
                   className={cn(
                     "flex h-8 items-center gap-2 rounded-pill border px-3 text-callout focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
-                    on ? "border-course-tint-border bg-course-tint font-medium text-fg" : "border-line text-fg-secondary hover:border-line-strong hover:text-fg",
+                    on
+                      ? "border-course-tint-border bg-course-tint font-medium text-fg"
+                      : countFor(c.id) === 0
+                        ? "border-line text-fg-tertiary hover:border-line-strong hover:text-fg"
+                        : "border-line text-fg-secondary hover:border-line-strong hover:text-fg",
                   )}
                 >
                   <CourseDot color={c.color} />

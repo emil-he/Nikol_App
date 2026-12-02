@@ -213,3 +213,25 @@ TutorTab ──tutor_send──▶ services::tutor ──▶ services::ai_contex
 Frontend: `features/practice/{PracticeTab,PracticeScreen,FeedbackPanel,MathText,ResumeRoundCard}.tsx`, `features/revision/RevisionView.tsx`, IPC in `src/lib/ipc/{practice,revision}.ts`. Route `/practice/:roundId` uses `focusMode` to collapse the sidebar. `features/cheatsheets/AddToCheatSheet.tsx` is the Phase 7 contract; Phase 6 ships a disabled stub.
 
 Answer secrecy: before submission or an explicit reveal, the renderer receives no rubric text, correct choice ids or rationale. The fields don't exist on the DTO until then (tested).
+
+## 16. Integration: dashboard, adaptive planning, learning analytics (Phase 8)
+
+| Module | Role |
+|---|---|
+| `services/revision_tasks.rs` | Open revision items become review tasks (grouped per course and due day). Synced inside plan preview. Migration 0006 `revision_task_item`. See SCHEDULING_ENGINE §12.1. |
+| `services/study_suggestions.rs` | Deterministic reading and active-recall suggestions per upcoming assessment; AI task proposals for assignments; atomic, idempotent confirm. |
+| `services/dashboard.rs::today` | Today's free study time (windows − protected − calendar busy, capped by the daily maximum), planned and completed planned time. |
+| `services/learning_analytics.rs` | Weighted first and latest independent accuracy (grade corrections applied; assisted attempts excluded), coverage and mastery with denominators, revision backlog, per-chapter breakdown. |
+| `services/example_course.rs` | Synthetic, removable example course (`is_example = 1`). |
+| `services/time_analytics.rs` | Gains `RangeSpec.courseId`. Global views exclude the example course. |
+| `commands/insights.rs` | IPC for all of the above. Frontend: `src/lib/ipc/insights.ts`. |
+
+**Frontend**
+- `features/dashboard/Overview.tsx` (+ pure `derive.ts`) — composed from existing queries (planner status and view, revision list and workload, time analytics, timer state) plus `dashboard_today`.
+- `features/analytics/LearningSection.tsx` — shared by Analytics and Course › Analytics.
+- `features/planner/SuggestedTasks.tsx` — review-before-create, shared by planner suggestions and assignment AI proposals.
+- `features/courses/ExampleCourse.tsx`.
+
+**Dates.** `src/lib/dates.ts` is the single locale-aware formatter. `lib/format.ts` and the planner helpers alias it, and Timer/Analytics period titles are formatted from resolved dates on the client rather than Rust-formatted labels.
+
+**Example course isolation.** Global analytics, learning analytics and the dashboard exclude `is_example` courses. The course's own views include them with an "Example course" banner.

@@ -11,8 +11,11 @@ const pad2 = (n: number) => n.toString().padStart(2, "0");
 export function formatDuration(totalSeconds: number): string {
   const s = Math.max(0, Math.round(totalSeconds));
   if (s > 0 && s < 60) return "< 1 min";
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
+  // Round to the nearest minute at display time only: per-day splits floor to whole
+  // seconds, so a 75-minute session can sum to 4499 s and must still read "1 h 15 min".
+  const total = Math.round(s / 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   if (h === 0) return `${m} min`;
   return `${h} h ${pad2(m)} min`;
 }

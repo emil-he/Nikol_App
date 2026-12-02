@@ -187,7 +187,7 @@ function dayLabel(date: string, many: boolean) {
 }
 
 /** Daily hours stacked by course, with planned time as an outlined bar. */
-export function DailyChart({ data }: { data: TimeAnalytics }) {
+export function DailyChart({ data, title = "Study time by day", summary }: { data: TimeAnalytics; title?: string; summary?: React.ReactNode }) {
   const colors = useTokenColors(CHART_TOKENS);
   const dark = useIsDark();
   const [table, setTable] = React.useState(false);
@@ -201,8 +201,9 @@ export function DailyChart({ data }: { data: TimeAnalytics }) {
   const hasPlan = data.plannedVsActual.hasPlan;
   return (
     <Card>
-      <CardHeader title="Study time by day" actions={<ViewToggle table={table} onChange={setTable} label="Study time by day" />} />
+      <CardHeader title={title} actions={<ViewToggle table={table} onChange={setTable} label={title} />} />
       <div className="p-5">
+        {summary}
         {table ? (
           <table className="w-full text-callout">
             <caption className="sr-only">Study time by day</caption>

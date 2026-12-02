@@ -194,3 +194,21 @@ Not automated: the practice UI flows (Playwright is pending approval). They were
 
 Not automated: TipTap editing interactions (Playwright still deferred), restore on a real second machine (T24 is simulated with a fresh data dir), macOS file dialogs.
 
+## 12. Phase 8 tests (integration, adaptive loop, dashboard) — 2026-12-02
+
+| Test | What it proves |
+|---|---|
+| `services::adaptive_loop_tests::weak_topic_creates_review_work_that_is_planned_and_freed_on_completion` | **Integrated loop** with the real practice, mastery, revision and planner services and the demo provider: a weak independent answer leads to `relearn`, then an automatic revision item, then a review task, which appears in the plan preview. Applying, completing the block and replanning shows no re-created or re-scheduled review work; the completed block is unchanged; both plan versions are retained; mastery is untouched by doing planned work. |
+| `revision_tasks::tests::groups_due_items_into_one_review_task_per_course_and_day_idempotently` | Grouping, estimates, titles; second sync is a no-op. |
+| `revision_tasks::tests::resolved_items_shrink_or_cancel_unstarted_tasks_but_never_started_ones` | Unstarted tasks shrink; partial tasks are never edited. |
+| `revision_tasks::tests::completed_review_covers_the_occurrence_until_the_item_is_rescheduled` | Completion frees time; a retest (new `due_at`) creates new review work; history kept. |
+| `revision_tasks::tests::deadline_clamps_to_next_assessment_and_archived_courses_are_ignored` | Clamp to the assessment; archived courses withdraw unstarted review work. |
+| `study_suggestions::tests::suggests_reading_and_recall_within_scope_with_specific_titles` | Scope (4-of-N chapters), specific titles, difficulty-scaled estimates, reading → recall prerequisite, notes. |
+| `study_suggestions::tests::confirm_creates_tasks_once_and_they_are_never_resuggested` | Idempotent confirm (same request id), no duplicates across requests, dependency created, assessment archive cancels the tasks. |
+| `study_suggestions::tests::confirm_rejects_cross_course_links` | Course integrity on every link. |
+| `learning_analytics::tests::weighted_first_vs_latest_independent_with_overrides_and_exclusions` | T08 numbers (3/5 then 5/5 kept), hinted attempt excluded, dispute override used, example course excluded globally. |
+| `example_course::tests::example_course_is_complete_idempotent_and_removable` | Synthetic course with chapters, 8 confirmed topics, an indexed document and a date-only assessment; idempotent; removal purges it. |
+| `src/lib/dates.test.ts` (Vitest, 5) | One locale-aware format everywhere; legacy helpers are aliases; zone/DST-aware times; ranges; period labels. |
+| `src/features/dashboard/derive.test.ts` (Vitest, 4) | Dashboard "due now" matches the Revision page and sidebar; overdue count; one-click review course; honest headline without study windows. |
+
+**Manual integrated run** (Windows debug build, demo provider, synthetic data): see `docs/progress/phase-8.md`.

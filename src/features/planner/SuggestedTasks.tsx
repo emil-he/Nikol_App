@@ -2,7 +2,7 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleDotDashed, Info, ListPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/field";
+import { Input, Textarea } from "@/components/ui/field";
 import { EmptyState, Skeleton } from "@/components/ui/misc";
 import { Inspector } from "@/components/ui/overlay";
 import { CourseChip, ProvenanceChip } from "@/components/ui/status";
@@ -104,7 +104,7 @@ export function SuggestionReview({ sets, onDone, compact }: { sets: SuggestionSe
           )}
         </section>
       ))}
-      <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-line-subtle bg-surface pt-3">
+      <div className="sticky -bottom-4 -mx-4 -mb-4 flex items-center justify-between gap-3 border-t border-line-subtle bg-surface px-4 py-3">
         <p className="text-caption font-normal text-fg-secondary">
           {chosen.length > 0 ? `${plural(chosen.length, "task")} · ${formatDuration(totalS)} estimated` : "Nothing selected"}
           {invalid.length > 0 && <span className="text-danger-fg"> · fix {plural(invalid.length, "estimate")} (5 min – 24 h)</span>}
@@ -132,7 +132,14 @@ function SuggestionRow({ s, d, onChange, compact }: { s: Suggestion; d: Draft | 
           aria-label={`Add “${d.title}”`}
         />
         <div className="min-w-0 flex-1">
-          <Input inputSize="sm" value={d.title} onChange={(e) => onChange({ ...d, title: e.target.value })} aria-label="Task title" disabled={!d.checked} />
+          <Textarea
+            rows={2}
+            value={d.title}
+            onChange={(e) => onChange({ ...d, title: e.target.value.replace(/\n/g, " ") })}
+            aria-label="Task title"
+            disabled={!d.checked}
+            className="min-h-0 resize-none px-2 py-1 text-callout leading-[1.35]"
+          />
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption font-normal text-fg-tertiary">
             <span className="flex items-center gap-1 text-accent-text">
               <CircleDotDashed className="size-3" aria-hidden />

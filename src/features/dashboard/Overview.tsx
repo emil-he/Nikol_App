@@ -1,4 +1,3 @@
-import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CalendarClock, ClipboardList, Flag, FlaskConical, ListPlus, Play, Plus, Sunrise, TriangleAlert } from "lucide-react";
@@ -179,52 +178,33 @@ function DueForRevision({ now }: { now: number }) {
 }
 
 function WeekTime() {
-  const [table, setTable] = React.useState(false);
   const q = useQuery({ queryKey: [...timerKeys.analytics, { kind: "week", dashboard: true }], queryFn: () => analyticsApi.time({ kind: "week", includeArchived: true }) });
   const d = q.data;
+  if (!d || (d.totalS === 0 && !d.plannedVsActual.hasPlan)) {
+    return (
+      <Card>
+        <CardHeader title="Study time this week" />
+        <div className="p-5">
+          {!d ? <Skeleton className="h-32" /> : <p className="text-callout text-fg-secondary">No study time logged this week. Start the timer from anywhere — sessions show up here.</p>}
+        </div>
+      </Card>
+    );
+  }
   return (
-    <Card>
-      <CardHeader title="Study time this week" actions={d && d.totalS > 0 ? <Button size="sm" variant="ghost" onClick={() => setTable((t) => !t)}>{table ? "View as chart" : "View as table"}</Button> : undefined} />
-      <div className="p-5">
-        {!d ? (
-          <Skeleton className="h-32" />
-        ) : d.totalS === 0 && !d.plannedVsActual.hasPlan ? (
-          <p className="text-callout text-fg-secondary">No study time logged this week. Start the timer from anywhere — sessions show up here.</p>
-        ) : (
-          <>
-            <p className="font-display text-stat tabular-nums text-fg">{formatDuration(d.totalS)}</p>
-            <p className="mb-3 text-caption font-normal text-fg-tertiary">
-              {d.plannedVsActual.hasPlan
-                ? `Planned ${formatDuration(d.plannedVsActual.plannedS)} · from the plan ${formatDuration(d.plannedVsActual.linkedActualS)} · outside it ${formatDuration(d.plannedVsActual.unlinkedActualS)}`
-                : "No planned blocks this week"}
-            </p>
-            {table ? (
-              <table className="w-full text-callout">
-                <caption className="sr-only">Study time per day this week</caption>
-                <thead>
-                  <tr className="text-left text-caption text-fg-tertiary">
-                    <th className="pb-1 font-medium">Day</th>
-                    <th className="pb-1 text-right font-medium">Planned</th>
-                    <th className="pb-1 text-right font-medium">Logged</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {d.daily.map((p) => (
-                    <tr key={p.date} className="h-7 border-t border-line-subtle">
-                      <td>{p.date}</td>
-                      <td className="text-right tabular-nums text-fg-secondary">{formatDuration(p.plannedS)}</td>
-                      <td className="text-right tabular-nums">{formatDuration(p.totalS)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <DailyChart data={d} />
-            )}
-          </>
-        )}
-      </div>
-    </Card>
+    <DailyChart
+      data={d}
+      title="Study time this week"
+      summary={
+        <>
+          <p className="font-display text-stat tabular-nums text-fg">{formatDuration(d.totalS)}</p>
+          <p className="mb-3 text-caption font-normal text-fg-tertiary">
+            {d.plannedVsActual.hasPlan
+              ? `Planned ${formatDuration(d.plannedVsActual.plannedS)} · from the plan ${formatDuration(d.plannedVsActual.linkedActualS)} · outside it ${formatDuration(d.plannedVsActual.unlinkedActualS)}`
+              : "No planned blocks this week"}
+          </p>
+        </>
+      }
+    />
   );
 }
 
@@ -242,7 +222,7 @@ export function Overview() {
     queryFn: () => plannerApi.planner.view(t!.dayStart, t!.dayEnd),
     enabled: !!t,
   });
-  const week = useQuery({ queryKey: [...timerKeys.analytics, { kind: "day", anchor: todayIn(tz) }], queryFn: () => analyticsApi.time({ kind: "day", anchor: todayIn(tz), includeArchived: true }) });
+  const loggedToday = useQuery({ queryKey: [...timerKeys.analytics, { kind: "day", anchor: todayIn(tz) }], queryFn: () => analyticsApi.time({ kind: "day", anchor: todayIn(tz), includeArchived: true }) });
   const { data: timer } = useTimerState();
   const createExample = useMutation({
     mutationFn: insightsApi.createExample,
@@ -251,7 +231,7 @@ export function Overview() {
   });
   const realCourses = (courses.data ?? []).filter((c) => !c.isExample);
   const shortfalls = status.data?.appliedDiagnostics?.shortfalls ?? [];
-  const headline = t ? todayHeadline(t, week.data?.totalS ?? 0) : null;
+  const headline = t ? todayHeadline(t, loggedToday.data?.totalS ?? 0) : null;
   const deadlineTo = (t?.dayStart ?? now) + DEADLINE_WINDOW_DAYS * 86_400_000;
 
   if (courses.data && courses.data.length === 0) {

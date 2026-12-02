@@ -134,16 +134,15 @@ fn day_label(bucket: &str, today: NaiveDate) -> String {
 }
 
 fn retitle(c: &Connection, task_id: &str, today: NaiveDate) -> AppResult<()> {
-    let (code, bucket, n): (String, String, i64) = c.query_row(
-        "SELECT co.code, MIN(m.bucket), count(*) FROM revision_task_item m JOIN study_task t ON t.id = m.task_id
-         JOIN course co ON co.id = t.course_id WHERE m.task_id = ?1",
+    let (bucket, n): (String, i64) = c.query_row(
+        "SELECT MIN(m.bucket), count(*) FROM revision_task_item m WHERE m.task_id = ?1",
         [task_id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     let title = if bucket == UNDATED {
-        format!("{code} · Revision — {n} flagged item{}", if n == 1 { "" } else { "s" })
+        format!("Revision — {n} flagged item{}", if n == 1 { "" } else { "s" })
     } else {
-        format!("{code} · Revision — {n} item{} {}", if n == 1 { "" } else { "s" }, day_label(&bucket, today))
+        format!("Revision — {n} item{} {}", if n == 1 { "" } else { "s" }, day_label(&bucket, today))
     };
     let criteria = format!(
         "Answer the {n} revision item{} for this course from the Revision page (Start review round). Mastery updates only from your answers.",

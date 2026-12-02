@@ -180,7 +180,7 @@ fn suggest_one(c: &Connection, a: &AssessmentRow) -> AppResult<SuggestionSet> {
     let mut items = Vec::new();
     let mut notes = Vec::new();
     for ch in all.iter().filter(|ch| scoped_chapters.contains(&ch.id)) {
-        let label = format!("{} · Ch {} {}", a.code, ch.number, ch.name);
+        let label = format!("Ch {} {}", ch.number, ch.name);
         let read_key = format!("{}:{}:reading", a.id, ch.id);
         let mut read_suggested = false;
         if ch.reading_state != "read" && !already_tasked(c, &a.course_id, &a.id, Some(&ch.id), "reading")? {
@@ -575,7 +575,7 @@ mod tests {
         let a = assessment(&db, &course, &[&chs[0], &chs[1]]); // Stocks out of scope
         let set = suggest_for_assessment(&db, NOW, &a).unwrap();
         let titles: Vec<&str> = set.items.iter().map(|s| s.title.as_str()).collect();
-        assert_eq!(titles, vec!["FIN301 · Ch 2 Bonds — read", "FIN301 · Ch 2 Bonds — active recall (1 topic)"]);
+        assert_eq!(titles, vec!["Ch 2 Bonds — read", "Ch 2 Bonds — active recall (1 topic)"]);
         let recall = &set.items[1];
         assert_eq!(recall.estimate_s, 20 * 60, "15 min × difficulty 1.2 = 18 → rounded up to 20");
         assert_eq!(recall.rationale, "1 not tested");

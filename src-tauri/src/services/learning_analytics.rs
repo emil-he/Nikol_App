@@ -154,12 +154,16 @@ pub fn learning(db: &Db, course_id: Option<&str>, now: i64) -> AppResult<Learnin
                 });
             }
         }
-        let disclosure = format!(
-            "Accuracy = earned ÷ possible points over {} question{} with at least one graded independent answer. \
-             Hinted, revealed and immediate-correction attempts are excluded; your grade corrections replace the original score.",
-            first.questions,
-            if first.questions == 1 { "" } else { "s" }
-        );
+        let disclosure = if first.questions == 0 {
+            "Accuracy appears after your first graded independent answer. Hinted, revealed and immediate-correction attempts never count.".to_string()
+        } else {
+            format!(
+                "Accuracy = earned ÷ possible points over {} question{} with at least one graded independent answer. \
+                 Hinted, revealed and immediate-correction attempts are excluded; your grade corrections replace the original score.",
+                first.questions,
+                if first.questions == 1 { "" } else { "s" }
+            )
+        };
         Ok(LearningAnalytics {
             course_id: course_id.map(String::from),
             question_count,

@@ -1,74 +1,98 @@
-# StudySpace — Development Progress
+# StudySpace — Development Progress (current ledger)
 
-Legend: **[x]** done · **[~]** partial · **[ ]** not started. Evidence tags: *implemented* (code + tests pass) · *verified* (exercised live/end-to-end) · *mocked* (test double only) · *future*.
+Last consolidated: **2026-12-02** (Phase 8 branch). Detailed per-phase notes live in [`docs/progress/phase-N.md`](progress/). This file is the single current summary.
 
-## 2026-12-01 — Phase 0: feasibility, architecture, foundations
+Evidence terms:
+- **implemented** — code exists and its automated tests pass.
+- **verified** — exercised live or end to end in the running app.
+- **mocked** — exercised only against a test double (demo AI provider, fake Google server, fixtures).
+- **pending-live** — needs the owner's account or credentials, or a real Mac.
+- **future** — not built.
 
-### Checklist
+## 1. Phase status
 
-| | Item | Evidence |
+| Phase | Scope | Status | Evidence | Pending / notes |
+|---|---|---|---|---|
+| 0 | Feasibility, ADRs, repo, CI, auth spikes | Done | Sign in with ChatGPT **verified live** (PoC 2026-12-01). CI green on Windows + macOS runners (universal macOS build artifact). | Google OAuth pending the owner's Desktop client ID |
+| 1 | Course library, DB, navigation, settings, backup foundations | Done | Implemented + verified (Windows, light/dark) | — |
+| 2 | Timer, history, tray/menu bar, manual/split sessions, time analytics | Done | Implemented + verified (Windows); macOS menu-bar code compiles and its tests pass on CI | Real-Mac behaviour; real laptop sleep (simulated clock only) |
+| 3 | Assessments, assignments, tasks, deterministic scheduler, planner | Done | Implemented + verified (Windows); T16–T20 | Drag-and-drop has no automated tests (Playwright not approved) |
+| 4 | Google Calendar read-only sync | Done (mocked) | Implemented; T21–T23 against a scripted fake Google | **Pending-live:** owner's Google Cloud client; 7-day Testing-mode expiry in practice |
+| 5 | Documents, FTS5 retrieval, AI provider layer, tutor | Done | Implemented + verified with the demo provider; PDF.js and KaTeX rechecked under the Phase 7 CSP (Phase 8) | **Pending-live:** in-app ChatGPT sign-in, live tutor answer, json_schema capability, revocation |
+| 6 | Rounds, questions, grading, attempt types, mastery, revision queue | Done (mocked AI) | Implemented + verified (demo provider); T05, T07, T08, T09, T11 | Live grading via ChatGPT; exam simulation (P1, future) |
+| 7 | Cheat sheets, Add to cheat sheet, Markdown export, backup/restore | Done | Implemented + verified (Windows backup + restore); T10, T24, T28 | Restore on a different physical machine; macOS file dialogs |
+| 8 | Adaptive feedback loop, dashboard, learning analytics, integration | Done (branch) | Implemented + tested (integrated loop) + verified in the app | Grade calculator (P1) not built |
+| 9 | Stabilization: accessibility, recovery, security review, packaging | Next | — | Real-Mac smoke test, VoiceOver/Narrator pass, signing status |
+| 10 / P1 | Calendar writes, OCR/PPTX/DOCX, exam simulation, transcript import, richer exports, grade calculator | Future | — | Separate acceptance and consent review |
+
+## 2. Test totals (actually run)
+
+| Suite | Count | Run |
 |---|---|---|
-| [x] | Read spec and dev instructions | `docs/PRODUCT_SPEC.md`, `docs/DEVELOPMENT_INSTRUCTIONS.md` |
-| [x] | Inspect environment | Windows 11 Home 10.0.26200; Node 22.17.1; npm 10.9.2; Git 2.50.1; Python 3.13.2; MSVC 14.41 + 14.44 (VS 2022 Community/BuildTools); WebView2 158.0.4370.45 |
-| [x] | Install Rust (owner-approved) | rustup → rustc/cargo 1.100.1, `x86_64-pc-windows-msvc` |
-| [x] | Owner decisions recorded | Tauri stack; Phase 0 then continue; public repo + MIT; universal macOS 12+; ad-hoc signing; dependency set — ADRs 0001–0007 |
-| [x] | Design direction | `docs/DESIGN_SYSTEM.md` ("Quiet Paper") by design-review agent; tokens in `src/styles/tokens.css` |
-| [x] | Tauri 2 shell builds on Windows | `cargo build` OK (tauri 2.13.0); `npm run typecheck` + `vite build` OK |
-| [x] | Database + migrations | `0001_initial.sql`, `persistence::db` (WAL, FK, user_version, pre-migration backup, newer-schema refusal) — *implemented*, 5 tests |
-| [x] | **Sign in with ChatGPT feasibility** | *verified live* via `examples/siwc_poc.rs`: dynamic registration, plan scope granted, ID token verified, 10 models listed, streamed `/v1/responses` completed, refresh rotation — [AI_INTEGRATION.md](AI_INTEGRATION.md) |
-| [~] | Google Calendar desktop OAuth feasibility | Docs reviewed (loopback 127.0.0.1, PKCE, desktop client = public client, `calendar.readonly`/`calendar.events.readonly`, testing-mode 7-day refresh expiry, syncToken/410 rules). **Blocked:** needs an owner-created Google Cloud Desktop OAuth client + test user. Implementation proceeds behind a mock (Phase 4) |
-| [~] | macOS CI | `.github/workflows/ci.yml` added (frontend, Rust tests on Windows+macOS, Tauri builds incl. universal macOS). **Not yet run** — repository not pushed |
-| [x] | Rust tests | 25 passing (`cargo test`), list in [TEST_PLAN.md](TEST_PLAN.md) |
-| [x] | Architecture, schema, AI, scheduling, security, test docs | `docs/*.md`, ADRs |
-| [~] | Frontend foundation (started early, beyond Phase 0 scope after docs) | Shell, design tokens, UI primitives, course library/workspace, onboarding, settings — *implemented*, not yet design-reviewed or visually verified |
+| Rust (`cargo test --lib`, src-tauri) | **219 passed**, 0 failed | Phase 8 branch, 2026-12-02 |
+| Frontend (`npx vitest run`) | **48 passed** in 10 files | Phase 8 branch, 2026-12-02 |
+| Typecheck / build | `tsc --noEmit` clean; `vite build` OK; `tauri build --debug --no-bundle` OK | Windows |
+| CI (GitHub Actions, public repo) | Frontend + Rust tests on windows-latest and macos-latest + Tauri builds (Windows NSIS, macOS universal) | Green through the Phase 4/5 merges; re-runs on every push |
 
-### Implemented beyond Phase 0 (foundations for Phase 1)
+Correction recorded 2026-12-02: earlier frontend totals reported on `main` (29, 36, 58) were inflated because Vitest also ran tests inside `.claude/worktrees/`. The Vitest config now excludes them.
 
-- Services: settings/preferences (validated), courses/semesters/chapters/topics (archive/restore, permanent delete with preview + code confirmation, cross-course integrity), availability rules + exceptions, sidebar counts, planning revision counter.
-- UI: app shell (sidebar, toolbar slot, theme/platform attributes), course library + cards, course workspace (overview, chapters & topic inventory, settings), onboarding (profile, availability, first course, data disclosure), settings page. Other routes show interim placeholders (clearly labeled "being built in a later phase").
+## 3. Acceptance matrix snapshot (spec §19)
 
-### Blockers
+| ID | State | ID | State | ID | State |
+|---|---|---|---|---|---|
+| T01 course isolation | implemented (tested) | T11 resume cursor + draft | implemented (tested) | T21 recurrence / transparency | mocked (fake Google) |
+| T02 duplicate / version | implemented (tested) | T12 timer pause / restart / sleep | implemented (simulated clock) | T22 paginated failure / 410 | mocked (fake Google) |
+| T03 scan / corrupt / malicious | implemented (tested) | T13 single active timer | implemented (tested) | T23 disconnect | mocked (fake Google) |
+| T04 strict slides vs notes | implemented (tested) | T14 split 60/120 | implemented (tested) | T24 backup → restore | implemented + verified (same machine) |
+| T05 invalid AI output rejected | implemented (tested) | T15 midnight / DST | implemented (tested) | T25 Windows + macOS builds | verified on CI; real-Mac run pending |
+| T06 quota / offline / expired | mocked | T16 24 h vs 32 h shortfall | implemented (tested) | T26 keyboard / screen reader | partial (keyboard passes per phase); VoiceOver/Narrator pending (Phase 9) |
+| T07 hint → assisted | implemented (tested) | T17 early deadline | implemented (tested) | T27 prompt injection | implemented (tested) |
+| T08 3/5 then 5/5 | implemented (tested) | T18 locked block conflict | implemented (tested) | T28 crash mid-write / restore | implemented (tested) |
+| T09 bookmark survives mastery | implemented (tested) | T19 dependency cycle | implemented (tested) | | |
+| T10 double-click cheat entry | implemented (tested) | T20 stale / double apply | implemented (tested) | | |
 
-| Blocker | Impact | Needed from |
-|---|---|---|
-| Google Cloud Desktop OAuth client + test user | Live Phase 4 verification | Owner |
-| Repository not pushed | macOS CI build unverified (T25) | Owner approval to push |
-| No real Mac available to the agent | macOS behavior (traffic lights, Keychain, tray, Gatekeeper) unverified | Owner smoke test on a Mac |
+## 4. Live-verification checklist (needs the owner)
 
-## Risk register
+- [ ] In-app **Continue with ChatGPT**, then: a live tutor answer, question generation, grading, task proposals; record whether `json_schema` structured output is supported; disconnect revokes access. (The standalone PoC passed on 2026-12-01.)
+- [ ] Create the Google Cloud Desktop OAuth client (see [CALENDAR_SYNC.md](CALENDAR_SYNC.md)), connect, sync, and watch a new meeting trigger a replan preview.
+- [ ] Real-Mac smoke test of the CI universal build:
+  - Gatekeeper first open
+  - traffic-light alignment (`trafficLightPosition` y=19)
+  - menu bar and menu-bar timer, Dock reopen, ⌘Q with a running timer
+  - Keychain prompts
+  - PDF rendering and KaTeX fonts
+  - file dialogs and drag-and-drop
+  - macOS 12 WebKit (container queries degrade gracefully)
+
+## 5. Risk register (updated 2026-12-02)
 
 | ID | Risk | L | I | Mitigation | Status |
 |---|---|---|---|---|---|
-| R1 | SIWC is a preview; endpoints/eligibility/limits change, or distributed OSS builds become ineligible | M | H | Provider behind trait; MockProvider keeps local features; recheck docs each phase; error mapping for not-eligible | Open (verified working today) |
-| R2 | Structured outputs (`json_schema`) unsupported with plan tokens | M | M | Runtime capability probe; fallback to instruction-JSON + strict validation + bounded retry | Open |
-| R3 | Google testing-mode refresh tokens expire after 7 days | H | M | Clear "reconnect" state; document publishing/verification; cached data stays usable offline | Open |
-| R4 | macOS behavior unverifiable from Windows | H | M | CI builds on macOS; owner real-Mac smoke tests per phase; platform branching limited to `data-platform` and `cfg` | Open |
-| R5 | Unsigned build Gatekeeper friction | H | L | README install steps; ADR-0004 path to signing | Accepted |
-| R6 | PDF extraction quality (scans, math, tables) | H | M | Detect low-text pages ⇒ `scan_suspected`/`partial`; show original page; never treat garbled text as authoritative; OCR is P1 | Open |
-| R7 | Greedy scheduler fails where a feasible plan exists | M | M | Capacity bound vs heuristic gap reported separately; stability fallback rerun; tests E1–E9 | Open |
-| R8 | Data loss on crash mid-write | L | H | Transactions, WAL, pre-migration backups, idempotent request ids | Mitigated (foundation implemented) |
-| R9 | Timer inaccuracy across sleep/crash/clock changes | M | H | Persisted timestamps + pause intervals, 30 s checkpoints, uncertain-gap review, no auto-inclusion | Open (Phase 2) |
-| R10 | macOS 12 WebKit lacks newer CSS (`color-mix`, etc.) | M | L | rgb-alpha tints (ADR-0004); avoid newer CSS features; build target `safari15` | Mitigated |
-| R11 | Dependency approval constraints slow features | M | L | Approved list in ADR-0002; batch future requests | Accepted |
-| R12 | Scope size vs quality | H | H | Phased delivery with exit criteria; no placeholders presented as complete; design gate | Open |
-| R13 | `keyring` / vault behavior differs per OS (prompts, locked keychain) | M | M | Handle vault errors as `auth_required`; never fall back to plaintext | Open |
+| R1 | Sign in with ChatGPT is a preview; eligibility or limits change | M | H | Provider enum with a demo fallback; error mapping (not eligible, usage limit); no paid fallback | Open; standalone PoC verified, in-app pending |
+| R2 | `json_schema` unsupported with plan tokens | M | M | Runtime probe; strict JSON fallback with one retry; contract validators | Open (fallback implemented + tested) |
+| R3 | Google Testing-mode refresh tokens expire after 7 days | H | M | Distinct needs-reauth state and explanation; cache stays usable | Mitigated in UX; pending-live |
+| R4 | macOS behaviour unverifiable from Windows | H | M | CI on macOS runners; owner real-Mac checklist (§4) | Open |
+| R5 | Unsigned build Gatekeeper friction | H | L | README steps; ADR-0004 path to signing | Accepted |
+| R6 | PDF extraction quality (scans, math, tables) | H | M | Per-page quality flags; `partial` + manual-text workaround; never index garbled text | Mitigated; OCR future |
+| R7 | Greedy scheduler fails where a feasible plan exists | M | M | Capacity lower bound vs heuristic gap reported; tests E1–E9 | Open (monitored) |
+| R8 | Data loss on crash mid-write | L | H | Transactions, WAL, pre-migration backups, idempotent request ids, verified restore with rollback | Mitigated |
+| R9 | Timer inaccuracy across sleep, crash or clock changes | M | H | Persisted timestamps, checkpoints, gap review, no auto-inclusion | Mitigated (simulated); real sleep pending |
+| R10 | macOS 12 WebKit lacks newer CSS | M | L | rgb-alpha tints; container queries degrade gracefully | Mitigated |
+| R11 | Dependency approval limits features (e.g. Playwright, react-aria) | M | L | Approved list (ADR-0002); hand-written equivalents | Accepted |
+| R12 | Scope size vs quality | H | H | Phased delivery, design review gate per phase, honest status labels | Open |
+| R13 | Keyring/vault behaviour differs per OS | M | M | Vault errors → `auth_required`; never plaintext | Open (Windows verified; Keychain pending) |
+| R14 | Auto-generated review tasks feel noisy | M | L | Grouped per course and day; unstarted tasks shrink or cancel; users can skip; estimates labelled as such | New (Phase 8) |
+| R15 | Suggested-task estimates are crude defaults | M | L | Editable before adding; documented constants (SCHEDULING_ENGINE §12.2); pace learning is P2 | New (Phase 8) |
+| R16 | CSP relaxation for inline styles (`dangerousDisableAssetCspModification: ["style-src"]`) | L | M | Scripts still strictly `'self'`; HTML sanitized on write and render; SECURITY.md §10 | Accepted (Phase 7) |
 
-## Phased backlog
+## 6. Remaining backlog
 
-| Phase | Items | Acceptance |
-|---|---|---|
-| 1 Course library | Course/semester/chapter/topic CRUD ✔, archive/restore ✔, delete preview ✔, onboarding ✔, settings ✔, example course (optional), backup foundations (manual DB snapshot), design review of shell + library | Two courses survive restart; migrations + archive tested |
-| 2 Timer | `domain::timer` state machine, global single timer, checkpoints, gap detection/resolution, manual/retroactive entries, split segments, history list, tray/menu-bar controls, close-to-tray choice, basic charts | Pause/restart/recovery; 11:30–13:45 − 15 min = 120 min; 180 = 60 + 120; one record on repeated save |
-| 3 Planner | Assessments + assignments + tasks UI, dependencies (cycle check), `domain::scheduler`, preview/diff/apply/undo, week/day/agenda grid with block types, capacity banner | T16–T20, E1–E9 pass |
-| 4 Google read-only | Desktop OAuth (vault), calendar selection, full + incremental sync with 410 staging, busy normalization, polling/backoff, disconnect + purge, replan trigger | Real consent/sync if creds; new meeting ⇒ correct preview; offline + 410 tested |
-| 5 Documents + AI | Import pipeline (copy, hash, dedupe, versions), PDF.js extraction worker, chunking, FTS5 search, source viewer, `AIProvider` + ChatGPT integration in app (vault, status UI, welcome modal, Manage usage), MockProvider, context builder, tutor chat (streaming, interrupt), topic inventory proposals | Strict-source references validated; live inference proven |
-| 6 Practice | Rounds config, question generation + validation, question screen state machine, MCQ shuffle, hints/reveal ⇒ assisted, grading + backend scoring, disputes, follow-ups, mastery engine | Resume exact cursor; assisted vs independent distinct; T05, T07, T08, T11 |
-| 7 Revision + cheat sheets + exports | Revision queue + intervals, flags, snooze/resolve; cheat sheets (TipTap, KaTeX, dedupe/merge, derived views), CSV/Markdown/ICS exports, full backup/restore | Every question supports both actions; T09, T10, T24 |
-| 8 Integration | Overview dashboard, revision workload → tasks, completion frees time, analytics (planned vs actual, distributions, coverage/mastery) | Weak topics create workload; plan history preserved |
-| 9 Stabilization | Accessibility pass (VoiceOver/Narrator), native menu, recovery, security review, packaging, real-Mac smoke tests | Windows installer + macOS artifact; signing status documented |
-| 10 / P1 | Calendar writes (app-owned calendar), OCR/PPTX/DOCX, timed exam simulation, transcript import, PDF/DOCX/XLSX exports, grade calculator | Separate acceptance + consent review |
+| Phase | Items |
+|---|---|
+| 9 Stabilization | Real-Mac smoke test (§4); VoiceOver/Narrator pass; reduced-motion audit; error and offline states sweep; security review (CSP, capabilities, sanitizer, zip, OAuth); release workflow (tagged builds, artifact naming); signing/notarization decision; README install refresh; performance check with large fixtures (10 courses, 10k attempts) |
+| 10 / P1 | App-owned Google calendar writes; OCR/PPTX/DOCX import; timed exam simulation; transcript import; PDF/DOCX/XLSX exports; grade calculator; drag-to-reorder handles; registered backup file type |
 
-## Decisions log
+## 7. Decisions log
 
 | Date | Decision | Record |
 |---|---|---|
@@ -77,5 +101,18 @@ Legend: **[x]** done · **[~]** partial · **[ ]** not started. Evidence tags: *
 | 2026-12-01 | rusqlite (bundled, FTS5), single connection | [ADR-0003](adr/0003-sqlite-rusqlite.md) |
 | 2026-12-01 | Universal macOS 12+, ad-hoc signing; rgb-alpha tints | [ADR-0004](adr/0004-macos-target-and-signing.md) |
 | 2026-12-01 | Custom planner grid instead of FullCalendar | [ADR-0005](adr/0005-custom-planner-calendar.md) |
-| 2026-12-01 | AI via Sign in with ChatGPT; mock fallback; no paid fallback | [ADR-0006](adr/0006-ai-provider-siwc.md) |
+| 2026-12-01 | AI via Sign in with ChatGPT; demo fallback; no paid fallback | [ADR-0006](adr/0006-ai-provider-siwc.md) |
 | 2026-12-01 | Public repository, MIT license | [ADR-0007](adr/0007-repo-public-mit.md) |
+| 2026-12-02 | PDF text extraction in the renderer (PDF.js) | [ADR-0008](adr/0008-renderer-pdf-extraction.md) |
+| 2026-12-02 | AI provider enum dispatch; structured-output probe and fallback | [ADR-0009](adr/0009-ai-provider-dispatch-structured-output.md) |
+| 2026-12-01 | Google OAuth client ID from user configuration (keychain) | [ADR-0010](adr/0010-google-oauth-client-from-user-config.md) |
+| 2026-12-02 | Attempt types and mastery rules from interaction history | [ADR-0011](adr/0011-attempt-types-and-mastery-rules.md) |
+| 2026-12-02 | Backup restore via staged, verified, atomic swap | [ADR-0012](adr/0012-backup-restore-swap.md) |
+| 2026-12-02 | Revision items become system review tasks (not virtual inputs); suggestions require review before create | [SCHEDULING_ENGINE §12](SCHEDULING_ENGINE.md) |
+
+## 8. Phase 0 record (2026-12-01, kept for history)
+
+- **Environment:** Windows 11 Home 10.0.26200; Node 22.17.1; npm 10.9.2; Git 2.50.1; Python 3.13.2; MSVC 14.41/14.44; WebView2 158. Rust 1.100.1 installed with the owner's approval.
+- **Sign in with ChatGPT:** verified live via `examples/siwc_poc.rs`. Dynamic registration and the plan scope were granted, the ID token verified, 10 models were listed, a streamed `/v1/responses` call completed, and the refresh token rotated. See [AI_INTEGRATION.md](AI_INTEGRATION.md).
+- **Google OAuth:** documentation reviewed. Live use is blocked until the owner creates a Desktop client.
+- **CI:** first push 2026-12-01, all jobs green, including the universal macOS artifact.

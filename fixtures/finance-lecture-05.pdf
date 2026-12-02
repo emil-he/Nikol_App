@@ -1,0 +1,99 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 128 >>
+stream
+BT /F1 13 Tf 72 740 Td 16 TL
+(Corporate Finance - Lecture 5 \(synthetic fixture\)) Tj T*
+(Contents: NPV, IRR, payback.) Tj T*
+ET
+endstream
+endobj
+3 0 obj
+<< /Length 108 >>
+stream
+BT /F1 13 Tf 72 740 Td 16 TL
+(Learning goals) Tj T*
+(Compare decision rules for capital budgeting.) Tj T*
+ET
+endstream
+endobj
+4 0 obj
+<< /Length 243 >>
+stream
+BT /F1 13 Tf 72 740 Td 16 TL
+(Net present value \(NPV\)) Tj T*
+(NPV discounts all future cash flows at the cost of capital.) Tj T*
+(Accept a project when its NPV is positive.) Tj T*
+() Tj T*
+(The NPV rule maximizes shareholder value.) Tj T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Length 254 >>
+stream
+BT /F1 13 Tf 72 740 Td 16 TL
+(Internal rate of return \(IRR\)) Tj T*
+(IRR is the discount rate at which NPV equals zero.) Tj T*
+(Accept when IRR exceeds the hurdle rate.) Tj T*
+() Tj T*
+(IRR and NPV can conflict for mutually exclusive projects.) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Length 204 >>
+stream
+BT /F1 13 Tf 72 740 Td 16 TL
+(Payback period) Tj T*
+(Payback counts the years until cash flows recover the investment.) Tj T*
+(It ignores cash flows after the cutoff and the time value of money.) Tj T*
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 12 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R >> >> /Contents 2 0 R >>
+endobj
+8 0 obj
+<< /Type /Page /Parent 12 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R >> >> /Contents 3 0 R >>
+endobj
+9 0 obj
+<< /Type /Page /Parent 12 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R >> >> /Contents 4 0 R >>
+endobj
+10 0 obj
+<< /Type /Page /Parent 12 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R >> >> /Contents 5 0 R >>
+endobj
+11 0 obj
+<< /Type /Page /Parent 12 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R >> >> /Contents 6 0 R >>
+endobj
+12 0 obj
+<< /Type /Pages /Kids [7 0 R 8 0 R 9 0 R 10 0 R 11 0 R] /Count 5 >>
+endobj
+13 0 obj
+<< /Type /Catalog /Pages 12 0 R /PageLabels << /Nums [0 << /S /r >> 2 << /S /D >>] >> >>
+endobj
+xref
+0 14
+0000000000 65535 f 
+0000000015 00000 n 
+0000000085 00000 n 
+0000000264 00000 n 
+0000000423 00000 n 
+0000000717 00000 n 
+0000001022 00000 n 
+0000001277 00000 n 
+0000001404 00000 n 
+0000001531 00000 n 
+0000001658 00000 n 
+0000001786 00000 n 
+0000001914 00000 n 
+0000001998 00000 n 
+trailer
+<< /Size 14 /Root 13 0 R >>
+startxref
+2103
+%%EOF

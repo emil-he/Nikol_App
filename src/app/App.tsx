@@ -10,6 +10,8 @@ import { Onboarding } from "@/features/onboarding/Onboarding";
 import { useApp } from "./appStore";
 import { applyAppearance, watchSystemTheme } from "./theme";
 import { router } from "./routes";
+import { ExtractionWorker } from "@/features/documents/ExtractionWorker";
+import { SourceViewerHost } from "@/features/documents/SourceViewerHost";
 
 export function App() {
   const boot = useApp((s) => s.boot);
@@ -44,6 +46,9 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={500}>
         {settings.onboardingCompleted ? <RouterProvider router={router} /> : <Onboarding />}
+        {/* documents: background PDF extraction queue + global source viewer (Phase 5) */}
+        <ExtractionWorker />
+        <SourceViewerHost />
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>

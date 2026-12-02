@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use tokio_util_cancel::CancelFlag;
 
+pub const API_BASE: &str = "https://api.openai.com/v1";
 pub const MODELS_URL: &str = "https://api.openai.com/v1/models";
 pub const RESPONSES_URL: &str = "https://api.openai.com/v1/responses";
 
@@ -52,8 +53,13 @@ fn http(timeout_s: u64) -> reqwest::Client {
 
 /// List models available to the signed-in account (`visibility == "list"`).
 pub async fn list_models(access_token: &str) -> AppResult<Vec<ModelInfo>> {
+    list_models_at(API_BASE, access_token).await
+}
+
+/// As [`list_models`] against an explicit API base (tests use a local fake server).
+pub async fn list_models_at(base: &str, access_token: &str) -> AppResult<Vec<ModelInfo>> {
     let resp = http(30)
-        .get(MODELS_URL)
+        .get(format!("{base}/models"))
         .bearer_auth(access_token)
         .send()
         .await
@@ -82,6 +88,8 @@ pub struct ResponseRequest {
     pub instructions: String,
     /// Conversation turns as (role, text) where role is "user" | "assistant" | "developer".
     pub input: Vec<(String, String)>,
+    /// Optional `text.format` (e.g. a json_schema). Support with plan tokens is probed at runtime.
+    pub text_format: Option<serde_json::Value>,
 }
 
 impl ResponseRequest {
@@ -94,13 +102,17 @@ impl ResponseRequest {
                 serde_json::json!({ "type": "message", "role": role, "content": [{ "type": kind, "text": text }] })
             })
             .collect();
-        serde_json::json!({
+        let mut body = serde_json::json!({
             "model": self.model,
             "instructions": self.instructions,
             "input": input,
             "store": false,
             "stream": true,
-        })
+        });
+        if let Some(f) = &self.text_format {
+            body["text"] = serde_json::json!({ "format": f });
+        }
+        body
     }
 }
 
@@ -116,10 +128,21 @@ pub async fn stream_response(
     access_token: &str,
     req: &ResponseRequest,
     cancel: &CancelFlag,
+    on_delta: impl FnMut(&str),
+) -> AppResult<ResponseOutcome> {
+    stream_response_at(API_BASE, access_token, req, cancel, on_delta).await
+}
+
+/// As [`stream_response`] against an explicit API base.
+pub async fn stream_response_at(
+    base: &str,
+    access_token: &str,
+    req: &ResponseRequest,
+    cancel: &CancelFlag,
     mut on_delta: impl FnMut(&str),
 ) -> AppResult<ResponseOutcome> {
     let resp = http(300)
-        .post(RESPONSES_URL)
+        .post(format!("{base}/responses"))
         .bearer_auth(access_token)
         .json(&req.to_body())
         .send()
@@ -266,7 +289,7 @@ mod tests {
 
     #[test]
     fn request_body_honours_preview_constraints() {
-        let r = ResponseRequest { model: "m".into(), instructions: "be brief".into(), input: vec![("user".into(), "hi".into())] };
+        let r = ResponseRequest { model: "m".into(), instructions: "be brief".into(), input: vec![("user".into(), "hi".into())], text_format: None };
         let b = r.to_body();
         assert_eq!(b["store"], false);
         assert_eq!(b["stream"], true);

@@ -1,11 +1,16 @@
+pub mod ai_connection;
+pub mod ai_context;
 pub mod assessments;
 pub mod assignments;
 pub mod availability;
 pub mod courses;
 pub mod dashboard;
+pub mod documents;
+pub mod inventory;
 pub mod planner;
 pub mod planning_revision;
 pub mod settings;
+pub mod tasks;
 pub mod time_analytics;
 pub mod timer;
-pub mod tasks;
+pub mod tutor;

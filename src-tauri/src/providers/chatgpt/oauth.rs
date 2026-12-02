@@ -204,9 +204,9 @@ fn http() -> reqwest::Client {
         .expect("http client")
 }
 
-async fn token_request(form: &[(&str, &str)], client_id: &str, now_ms: i64) -> AppResult<TokenSet> {
+async fn token_request(token_url: &str, form: &[(&str, &str)], client_id: &str, now_ms: i64) -> AppResult<TokenSet> {
     let resp = http()
-        .post(TOKEN_URL)
+        .post(token_url)
         .form(form)
         .send()
         .await
@@ -237,6 +237,7 @@ async fn token_request(form: &[(&str, &str)], client_id: &str, now_ms: i64) -> A
 
 pub async fn exchange_code(client_id: &str, code: &str, verifier: &str, redirect_uri: &str, now_ms: i64) -> AppResult<TokenSet> {
     token_request(
+        TOKEN_URL,
         &[
             ("grant_type", "authorization_code"),
             ("client_id", client_id),
@@ -255,8 +256,14 @@ pub async fn exchange_code(client_id: &str, code: &str, verifier: &str, redirect
 /// (access token, expiry, scopes and the *new* refresh token together) and
 /// serialize concurrent refreshes.
 pub async fn refresh(tokens: &TokenSet, now_ms: i64) -> AppResult<TokenSet> {
+    refresh_at(TOKEN_URL, tokens, now_ms).await
+}
+
+/// As [`refresh`] against an explicit token endpoint (tests use a local fake server).
+pub async fn refresh_at(token_url: &str, tokens: &TokenSet, now_ms: i64) -> AppResult<TokenSet> {
     let rt = tokens.refresh_token.as_deref().ok_or_else(|| AppError::new(ErrorCode::AuthRequired, "Sign in again to continue."))?;
     let mut next = token_request(
+        token_url,
         &[("grant_type", "refresh_token"), ("client_id", &tokens.client_id), ("refresh_token", rt), ("resource", RESOURCE)],
         &tokens.client_id,
         now_ms,

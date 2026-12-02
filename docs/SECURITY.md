@@ -99,3 +99,19 @@ builds blank (only `tauri dev` had been exercised before). It is now `false`. Mi
 restrictive CSP with no remote scripts, no `eval`, least-privilege capabilities, typed IPC with backend
 validation, and untrusted content rendered as text or sanitized HTML. `src/boot-error.ts` now renders a
 readable startup error instead of a blank window if the app fails to load.
+## 9. Phase 5 controls (documents and AI)
+
+| Threat | Control | Where |
+|---|---|---|
+| Malicious / mislabelled uploads | Extension + content signature (`%PDF-`, UTF-8 without NUL); 200 MB limit; Office/images rejected with guidance; files are copied, never opened by the OS or executed | `services/documents.rs::classify`, `import_file` |
+| Path traversal via stored paths | Managed paths are relative and content-addressed; `resolve_managed` rejects absolute/`..` paths | `platform/files.rs` |
+| Arbitrary file reads | `document_import` reads only the user-chosen path (dialog / drag-drop), validates it, and copies it; there is no generic read command — `document_read_bytes` only returns managed copies by version id | `commands/documents.rs` |
+| PDF exploits in the renderer | PDF.js legacy build in a Web Worker; no PDF scripting (QuickJS not shipped); same-origin assets only; existing CSP unchanged | ADR-0008 |
+| FTS query injection | User text → quoted alphanumeric terms joined with OR; passed as a bound parameter | `domain/fts.rs` (tested) |
+| Prompt injection in documents / answers (T27) | Material is placed in delimited `<course_materials>` blocks with delimiter/label forgery neutralized; instructions state it is untrusted; the model has no tools and its output is text only; all structured output is validated; no command executes model-proposed actions | `services/ai_context.rs`, `prompts/*.v1.md`, tests in `ai_context`/`tutor` |
+| Cross-course leakage (T01) | Retrieval filters `chunk_fts.course_id` and `document.course_id` before ranking; pinned chunks are re-checked against the course | `services/documents.rs::search`, `ai_context::pinned` |
+| Fabricated sources / grades (T05) | Citations must reference supplied chunks; out-of-range awards rejected; score computed by the backend | `domain/ai_contracts.rs`, `services/tutor.rs::resolve_citations` |
+| Token exposure | Tokens only in the OS credential vault (`keyring`); in-memory cache behind a mutex; never in SQLite, logs, IPC, or backups; `TokenSet` Debug redacts | `providers/ai/token_store.rs` |
+| Model-output XSS | Tutor Markdown: HTML-escaped first, minimal constructs, DOMPurify allow-list, no links | `features/tutor/markdown.ts` (tested) |
+| Silent paid usage | No API-key provider; quota errors are surfaced, never retried or rerouted | ADR-0009 |
+| External link opening | `opener:allow-open-url` scoped to `https://*` and `mailto:*`; the only link opened programmatically is the ChatGPT "Manage usage" page | `capabilities/default.json` |

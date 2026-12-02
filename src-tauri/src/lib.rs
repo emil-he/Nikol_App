@@ -49,7 +49,16 @@ pub fn run() {
             paths.ensure()?;
             let db = Db::open(&paths.db_path, Some(&paths.backups_dir)).map_err(|e| e.message.clone())?;
             tracing::info!("data directory: {}", paths.data_dir.display());
-            app.manage(AppState { db: Arc::new(db), clock: Arc::new(SystemClock), paths });
+            let db = Arc::new(db);
+            let clock: crate::domain::clock::SharedClock = Arc::new(SystemClock);
+            // ai / tutor: anything left mid-stream by a crash or quit becomes an interrupted draft.
+            let _ = services::tutor::recover_interrupted(&db);
+            app.manage(providers::ai::AiState::new(Arc::new(providers::ai::chatgpt::ChatGptProvider::new(
+                db.clone(),
+                clock.clone(),
+                Arc::new(providers::ai::token_store::KeyringStore::default()),
+            ))));
+            app.manage(AppState { db, clock, paths });
             // timer: menu-bar/tray controls, checkpoint loop and startup recovery (Phase 2)
             app.manage(platform::tray::TimerRuntime::default());
             platform::tray::setup(app.handle())?;
@@ -160,6 +169,42 @@ pub fn run() {
             commands::planner::block_skip,
             commands::planner::block_complete,
             commands::planner::block_delete,
+            // documents
+            commands::documents::document_list,
+            commands::documents::document_versions,
+            commands::documents::document_import,
+            commands::documents::document_update,
+            commands::documents::document_set_deleted,
+            commands::documents::document_purge,
+            commands::documents::document_pending,
+            commands::documents::document_begin_extraction,
+            commands::documents::document_read_bytes,
+            commands::documents::document_ingest_pages,
+            commands::documents::document_ingest_manual_text,
+            commands::documents::document_mark_failed,
+            commands::documents::document_cancel,
+            commands::documents::document_retry,
+            commands::documents::document_text,
+            commands::documents::document_search,
+            commands::documents::source_resolve,
+            // ai
+            commands::ai::ai_status,
+            commands::ai::ai_connect,
+            commands::ai::ai_connect_cancel,
+            commands::ai::ai_disconnect,
+            commands::ai::ai_refresh_models,
+            commands::ai::ai_set_model,
+            commands::ai::ai_mark_welcome_shown,
+            commands::ai::ai_cancel,
+            commands::ai::ai_context_preview,
+            commands::ai::inventory_propose,
+            // tutor
+            commands::ai::conversation_list,
+            commands::ai::conversation_create,
+            commands::ai::conversation_rename,
+            commands::ai::conversation_archive,
+            commands::ai::message_list,
+            commands::ai::tutor_send,
         ])
         .build(tauri::generate_context!())
         .expect("error while building StudySpace")

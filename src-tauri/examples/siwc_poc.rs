@@ -73,6 +73,7 @@ async fn run() -> Result<(), studyspace_lib::error::AppError> {
         model: model.slug.clone(),
         instructions: "Reply with exactly one short sentence.".into(),
         input: vec![("user".into(), "Say hello to a student starting to use StudySpace.".into())],
+        text_format: None,
     };
     let cancel = api::tokio_util_cancel::CancelFlag::new();
     print!("          > ");

@@ -1,5 +1,7 @@
+pub mod ai;
 pub mod availability;
 pub mod core;
 pub mod courses;
-pub mod timer;
+pub mod documents;
 pub mod planner;
+pub mod timer;

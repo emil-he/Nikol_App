@@ -70,6 +70,10 @@ pub async fn course_delete_permanently(state: State<'_, AppState>, id: String, c
             let _ = std::fs::remove_file(path);
         }
     }
+    // Remove the course's (now empty) managed folder. `remove_dir` refuses non-empty dirs.
+    if let Ok(dir) = crate::platform::files::resolve_managed(&state.paths, &id) {
+        let _ = std::fs::remove_dir(dir);
+    }
     Ok(())
 }
 

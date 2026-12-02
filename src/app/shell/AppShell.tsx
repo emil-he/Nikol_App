@@ -8,6 +8,8 @@ import { api } from "@/lib/ipc/api";
 import { matchesShortcut } from "@/lib/platform";
 import { qk } from "@/lib/query";
 import { listen } from "@tauri-apps/api/event";
+import { SourceViewerHost } from "@/features/documents/SourceViewerHost";
+import { useSourceViewer } from "@/features/documents/sourceViewer";
 
 /** Context so pages can register as the scroll container (for the toolbar's scroll-linked border). */
 export const ScrollContext = React.createContext<(scrolled: boolean) => void>(() => {});
@@ -107,9 +109,13 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Toolbar sidebarCollapsed={effectiveCollapsed} onToggleSidebar={() => (focusMode ? useApp.getState().setFocusMode(false) : toggle())} scrolled={scrolled} />
         <ScrollContext.Provider value={setScrolled}>
-          <main id="main" className="relative min-h-0 flex-1">
-            <Outlet />
-          </main>
+          <div className="flex min-h-0 flex-1">
+            <main id="main" className="relative min-h-0 min-w-0 flex-1">
+              <Outlet />
+            </main>
+            {/* documents: global source viewer, an inline right pane (Phase 5, design review #2) */}
+            <SourceViewerHost />
+          </div>
         </ScrollContext.Provider>
       </div>
     </div>
@@ -129,6 +135,7 @@ export function Page({
   aside?: React.ReactNode;
 }) {
   const setScrolled = React.useContext(ScrollContext);
+  const viewerOpen = useSourceViewer((s) => !!s.target);
   React.useEffect(() => () => setScrolled(false), [setScrolled]);
   const max = width === "reading" ? "max-w-reading" : width === "form" ? "max-w-form" : width === "wide" ? "max-w-wide" : "";
   return (
@@ -136,7 +143,8 @@ export function Page({
       <div className="min-w-0 flex-1 overflow-y-auto" onScroll={(e) => setScrolled((e.target as HTMLElement).scrollTop > 0)}>
         <div className={`mx-auto w-full px-[var(--page-gutter)] pb-16 pt-4 ${max} ${className ?? ""}`}>{children}</div>
       </div>
-      {aside}
+      {/* Only one right pane at a time: the source viewer temporarily hides (not unmounts) a page inspector. */}
+      {aside && <div className={viewerOpen ? "hidden" : "contents"}>{aside}</div>}
     </div>
   );
 }

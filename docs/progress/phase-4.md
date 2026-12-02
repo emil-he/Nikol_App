@@ -47,6 +47,14 @@ Branch: `worktree-agent-aa7951854dee5dec4` (from main @ 27238cc). Spec §11, §1
 
 `p4-setup.png`, `p4-setup-steps.png`, `p4-configured.png`, `p4-connected.png`, `p4-dark-connected.png`, `p4-dark-disconnect.png`, `p4-dark-offline.png`, `p4-dark-planner-stale.png`, `p4-planner-busy.png`.
 
+## Design review (one round, 2026-12-01)
+
+Applied: account row with visible "Sync now" and a "…" menu (Change OAuth client…, Setup steps, Disconnect…); collapsible per-calendar policy rows with a one-line summary; inline client-ID form with live format validation, a real console link (system browser) and copy buttons for the scopes; a distinct needs-reauth banner (key icon, Reconnect) in the card and planner; error wording split by kind (offline / Google rate-limiting / Google problem) with one retry control; "Sync now" verb everywhere; the red "Disconnect and delete" when purging plus "Your current plan isn't changed…"; a sync summary line ("16 events from 1 calendar, busy times through …"); busy-block time under the title in compact "11–12:30" form; "Waiting for your browser…" with Cancel during sign-in; the window is brought to the front after the OAuth callback. The card renders as divider-row content (no outer border).
+
+Not applied here by instruction from main: the ChatGPT card wording (P1) and the connections layout (P2-1) — main's Phase 5 versions win at merge.
+
+Revised screenshots: `p4b-reauth-pre.png` (needs-reauth via the real missing-token path), `p4b-connected.png`, `p4b-disclosure.png`, `p4b-menu.png`, `p4b-dialog-keep.png`, `p4b-dialog-delete.png`, `p4b-after-purge.png` (purge disconnect run in-app; vault verified empty afterwards).
+
 ## Known issues
 
 - The polling loop starts even with no account (it does no network work then); fine but wakes every N minutes.

@@ -868,7 +868,9 @@ impl CalendarService {
             Ok(accts)
         })?;
         let connected: Vec<&AccountDto> = accounts.iter().filter(|a| a.status == "connected").collect();
-        let selected: Vec<&CalendarDto> = connected.iter().flat_map(|a| a.calendars.iter()).filter(|c| c.selected && !c.removed).collect();
+        // Includes needs-reauth accounts: their cached busy times are still used, so the
+        // UI must be able to say when they were last synced.
+        let selected: Vec<&CalendarDto> = accounts.iter().flat_map(|a| a.calendars.iter()).filter(|c| c.selected && !c.removed).collect();
         // Oldest success across selected calendars; None until every one has synced once.
         let last_success_at = if selected.iter().all(|c| c.last_success_at.is_some()) {
             selected.iter().filter_map(|c| c.last_success_at).min()

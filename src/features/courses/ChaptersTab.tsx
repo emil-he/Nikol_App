@@ -4,7 +4,7 @@ import { Archive, ArrowDown, ArrowUp, Check, CircleDotDashed, ListPlus, MoreHori
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Card, CardHeader, EmptyState, Segmented, SectionLabel } from "@/components/ui/misc";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/overlay";
+import { Menu, MenuContent, MenuItem, MenuTrigger, Tooltip } from "@/components/ui/overlay";
 import { Badge, MasteryDistribution, ProvenanceChip, StatusChip } from "@/components/ui/status";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -320,13 +320,17 @@ export function TopicInventory({ course, chapterId, chapters }: { course: Course
           <section className="mb-5 rounded-md border border-dashed border-accent-soft-border bg-accent-soft/40 p-3" aria-label="Proposed topics">
             <div className="mb-2 flex items-center gap-2">
               <CircleDotDashed className="size-4 text-accent-text" aria-hidden />
-              <h3 className="text-callout font-semibold text-fg">{proposed.length} proposed — review before they count</h3>
+              <h3 className="flex items-center gap-2 text-callout font-semibold text-fg">
+                {proposed.length} proposed
+                {proposed.some((t) => t.origin === "demo") && <ProvenanceChip kind="demo" />}
+                <span className="font-normal text-fg-secondary">— review before they count</span>
+              </h3>
               <div className="ml-auto flex gap-1.5">
                 <Button size="sm" variant="ghost" onClick={() => setStatus.mutate({ ids: proposed.map((t) => t.id), status: "rejected" })}>
                   Reject all
                 </Button>
                 <Button size="sm" variant="secondary" icon={<Check />} onClick={() => setStatus.mutate({ ids: proposed.map((t) => t.id), status: "confirmed" })}>
-                  Confirm all
+                  Confirm all {proposed.length}
                 </Button>
               </div>
             </div>
@@ -335,15 +339,18 @@ export function TopicInventory({ course, chapterId, chapters }: { course: Course
                 <li key={t.id} className="flex items-center gap-2 py-1.5">
                   <span className="min-w-0 flex-1 truncate text-body text-fg">{t.title}</span>
                   <Badge>{CONCEPT_LABELS[t.conceptType]}</Badge>
-                  {t.origin === "demo" && <ProvenanceChip kind="demo" />}
                   {t.origin === "ai" && <ProvenanceChip kind="generated" />}
                   {t.sourceChunkIds.length > 0 && <span className="text-caption text-fg-tertiary">{t.sourceChunkIds.length === 1 ? "1 source" : `${t.sourceChunkIds.length} sources`}</span>}
-                  <Button size="icon-sm" variant="ghost" aria-label={`Confirm ${t.title}`} onClick={() => setStatus.mutate({ ids: [t.id], status: "confirmed" })}>
-                    <Check />
-                  </Button>
-                  <Button size="icon-sm" variant="ghost" aria-label={`Reject ${t.title}`} onClick={() => setStatus.mutate({ ids: [t.id], status: "rejected" })}>
-                    <X />
-                  </Button>
+                  <Tooltip content="Confirm topic">
+                    <Button size="icon-sm" variant="ghost" aria-label={`Confirm ${t.title}`} onClick={() => setStatus.mutate({ ids: [t.id], status: "confirmed" })}>
+                      <Check />
+                    </Button>
+                  </Tooltip>
+                  <Tooltip content="Reject topic">
+                    <Button size="icon-sm" variant="ghost" aria-label={`Reject ${t.title}`} onClick={() => setStatus.mutate({ ids: [t.id], status: "rejected" })}>
+                      <X />
+                    </Button>
+                  </Tooltip>
                 </li>
               ))}
             </ul>

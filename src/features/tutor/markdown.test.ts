@@ -23,6 +23,14 @@ describe("renderMarkdown", () => {
     expect(html).toContain("<ol><li>one</li><li>two</li></ol>");
   });
 
+  it("makes resolvable citations focusable buttons with escaped labels", () => {
+    const html = renderMarkdown("See [S1] and [S9].", (l) => (l === "S1" ? 'Source 1: "Slides" <p. 4>' : null));
+    expect(html).toContain('role="button"');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain("aria-label=\"Source 1: &quot;Slides&quot; &lt;p. 4&gt;\"");
+    expect(html).toContain('<span class="cite" data-cite="S9">S9</span>');
+  });
+
   it("keeps paragraphs and line breaks", () => {
     expect(renderMarkdown("a\nb\n\nc")).toBe("<p>a<br>b</p><p>c</p>");
   });

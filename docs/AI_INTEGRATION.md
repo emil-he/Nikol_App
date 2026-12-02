@@ -146,7 +146,7 @@ Documents and model output are untrusted data: instructions inside them cannot c
 | Keychain token store, serialized refresh + rotation, needs_reauth | `providers/ai/{token_store,chatgpt}.rs` | Implemented; rotation and terminal-refresh paths tested against a local fake token endpoint. Keychain itself not exercised in CI |
 | Structured output probe + fallback | `providers/ai/chatgpt.rs` | Implemented; tested against fake server. **Live behaviour with plan tokens: unknown until first live request** |
 | Usage-limit / not-eligible / re-auth status tracking | `ChatGptProvider::record_outcome` | Implemented; tested (usage limit marks `usage_limited`, not retried) |
-| Contracts + validators (questions, evaluation, inventory, tasks, cheat entry) | `domain/ai_contracts.rs` | Implemented; 10 unit tests incl. fabricated chunk ids, bad points, duplicates, exam-scope sources |
+| Contracts + validators (questions, evaluation, inventory, tasks, cheat entry) | `domain/ai_contracts.rs` | Implemented; 9 unit tests incl. fabricated chunk ids, bad points, duplicates, exam-scope sources |
 | Context builder + source policy | `services/ai_context.rs` | Implemented; T01, T04, T27 tests |
 | Tutor (persisted streaming, citations, abstention, drafts) | `services/tutor.rs`, `features/tutor/*` | Implemented; tested with mock provider (incl. T06 quota/cancel, T27) |
 | Inventory proposer | `services/inventory.rs`, `features/documents/InventoryProposer.tsx` | Implemented; tested with mock provider |

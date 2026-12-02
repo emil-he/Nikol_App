@@ -128,6 +128,8 @@ export interface SourceResolution {
   versionNo: number | null;
   available: boolean;
   superseded: boolean;
+  /** The cited passage text (truncated), when available. */
+  excerpt: string | null;
 }
 
 export const documentsApi = {

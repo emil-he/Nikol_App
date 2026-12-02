@@ -122,6 +122,8 @@ pub struct SourceResolution {
     pub available: bool,
     /// The cited version is older than the document's active version.
     pub superseded: bool,
+    /// The cited passage (chunk text, up to 1200 characters) so viewers can show what was cited.
+    pub excerpt: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -411,7 +413,8 @@ pub fn import_bytes(db: &Db, clock: &dyn Clock, paths: &AppPaths, course_id: &st
                         course_id,
                         name,
                         opts.category.clone().unwrap_or_else(|| "other".into()),
-                        opts.examinable.unwrap_or(true),
+                        // Supporting by default: only the user widens exam scope (design review #2, P2-3).
+                        opts.examinable.unwrap_or(false),
                         version_id,
                         now
                     ],
@@ -883,7 +886,7 @@ pub fn resolve_sources(db: &Db, chunk_ids: &[String]) -> AppResult<Vec<SourceRes
     db.with(|c| {
         let mut st = c.prepare(
             "SELECT ch.id, d.id, v.id, d.display_name, ch.page_index, ch.display_label, v.version_no, v.purged_at, d.active_version_id,
-                    (SELECT version_no FROM document_version WHERE id = d.active_version_id)
+                    (SELECT version_no FROM document_version WHERE id = d.active_version_id), substr(ch.text, 1, 1200)
              FROM document_chunk ch JOIN document_version v ON v.id = ch.version_id JOIN document d ON d.id = v.document_id
              WHERE ch.id = ?1",
         )?;
@@ -904,6 +907,7 @@ pub fn resolve_sources(db: &Db, chunk_ids: &[String]) -> AppResult<Vec<SourceRes
                         version_no: Some(no),
                         available: purged.is_none(),
                         superseded: active_no.map(|a| a > no).unwrap_or(false),
+                        excerpt: Some(r.get::<_, String>(10)?).filter(|t| !t.is_empty()),
                     })
                 })
                 .optional()?;
@@ -917,6 +921,7 @@ pub fn resolve_sources(db: &Db, chunk_ids: &[String]) -> AppResult<Vec<SourceRes
                 version_no: None,
                 available: false,
                 superseded: false,
+                excerpt: None,
             }));
         }
         Ok(out)

@@ -1,13 +1,13 @@
 import type { ComponentType } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bot, CalendarDays, CircleCheck, Plug, TriangleAlert, Unplug } from "lucide-react";
+import { Bot, CalendarDays, CircleCheck, FlaskConical, Plug, TriangleAlert, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/overlay";
 import { cn } from "@/lib/cn";
 import { describeAi, useAiStatus } from "./useAiStatus";
 
-function Row({ Icon, name, label, tone, onClick }: { Icon: ComponentType<{ className?: string }>; name: string; label: string; tone: "ok" | "warn" | "off"; onClick?: () => void }) {
-  const StateIcon = tone === "ok" ? CircleCheck : tone === "warn" ? TriangleAlert : Unplug;
+function Row({ Icon, name, label, tone, onClick, demo }: { Icon: ComponentType<{ className?: string }>; name: string; label: string; tone: "ok" | "warn" | "off"; onClick?: () => void; demo?: boolean }) {
+  const StateIcon = demo ? FlaskConical : tone === "ok" ? CircleCheck : tone === "warn" ? TriangleAlert : Unplug;
   return (
     <button
       type="button"
@@ -40,7 +40,7 @@ export function StatusFooter() {
   };
   return (
     <div className="shrink-0 border-t border-line-subtle px-2 py-2">
-      <Row Icon={Bot} name="ChatGPT" label={ai.data?.isDemo && d.tone === "off" ? "Demo mode" : d.label} tone={d.tone} onClick={go} />
+      <Row Icon={Bot} name="ChatGPT" label={ai.data?.isDemo && d.tone === "off" ? "Demo mode" : d.label} tone={d.tone} onClick={go} demo={!!ai.data?.isDemo && d.tone === "off"} />
       {/* Google Calendar arrives in Phase 4; until then it is truthfully "Not connected". */}
       <Row Icon={CalendarDays} name="Calendar" label="Not connected" tone="off" onClick={go} />
     </div>

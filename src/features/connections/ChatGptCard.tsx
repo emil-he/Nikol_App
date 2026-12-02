@@ -137,7 +137,7 @@ export function ChatGptCard({ compact }: { compact?: boolean }) {
           </div>
           <div>
             <p className="text-body font-medium text-fg">ChatGPT</p>
-            <p className="text-callout text-fg-secondary">Use your ChatGPT Plus or Pro plan for the tutor, topic suggestions, question generation and grading. No API key or extra billing.</p>
+            <p className="text-callout text-fg-secondary">If your ChatGPT plan is eligible, StudySpace can use it for the tutor, topic suggestions, question generation and grading, with no API key or separate billing. Eligibility is checked after you sign in.</p>
           </div>
         </div>
       )}

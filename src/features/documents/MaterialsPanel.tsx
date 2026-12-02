@@ -24,9 +24,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/field";
-import { Card, CardHeader, EmptyState } from "@/components/ui/misc";
+import { Card, CardHeader, EmptyState, Segmented } from "@/components/ui/misc";
 import { Dialog, DialogClose, DialogContent, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Popover, PopoverContent, PopoverTrigger, Tooltip } from "@/components/ui/overlay";
-import { Badge } from "@/components/ui/status";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { isIpcError } from "@/lib/ipc/client";
@@ -212,6 +211,7 @@ function DocumentRow({ doc, chapters, onNewVersion }: { doc: DocumentSummary; ch
 
   return (
     <li className="py-3">
+      {/* Line 1: name · status · menu */}
       <div className="flex items-start gap-3">
         <FileText className="mt-0.5 size-4 shrink-0 text-fg-secondary" aria-hidden />
         <div className="min-w-0 flex-1">
@@ -239,38 +239,13 @@ function DocumentRow({ doc, chapters, onNewVersion }: { doc: DocumentSummary; ch
               {doc.displayName}
             </button>
           )}
-          <p className="text-caption font-normal text-fg-tertiary">
+          {/* Line 2: meta */}
+          <p className="truncate text-caption font-normal text-fg-tertiary">
             {meta}
             {assigned.length > 0 && ` · ${assigned.join(", ")}`}
+            {!doc.retrievalEnabled && " · not used for answers"}
           </p>
         </div>
-        <Select
-          inputSize="sm"
-          aria-label={`Category of ${doc.displayName}`}
-          value={doc.category}
-          onChange={(e) => update.mutate({ category: e.target.value as DocumentCategory })}
-          className="w-36"
-        >
-          {Object.entries(CATEGORY_LABELS).map(([k, l]) => (
-            <option key={k} value={k}>
-              {l}
-            </option>
-          ))}
-        </Select>
-        <Tooltip content={doc.examinable ? "Examinable: defines what questions can test" : "Supporting: may explain, never sets exam scope"}>
-          <button
-            type="button"
-            aria-pressed={doc.examinable}
-            onClick={() => update.mutate({ examinable: !doc.examinable })}
-            className={cn(
-              "inline-flex h-7 shrink-0 items-center gap-1 rounded-sm border px-2 text-caption focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&_svg]:size-3",
-              doc.examinable ? "border-accent-soft-border bg-accent-soft text-accent-text" : "border-line bg-surface text-fg-secondary",
-            )}
-          >
-            <Layers aria-hidden />
-            {doc.examinable ? "Examinable" : "Supporting"}
-          </button>
-        </Tooltip>
         <StatusLabel v={v} />
         <Menu>
           <MenuTrigger asChild>
@@ -307,12 +282,39 @@ function DocumentRow({ doc, chapters, onNewVersion }: { doc: DocumentSummary; ch
         </Menu>
       </div>
 
-      <div className="ml-7 mt-2 flex flex-wrap items-center gap-2 empty:hidden">
-        {!doc.retrievalEnabled && <Badge className="gap-1"><EyeOff className="size-3" aria-hidden /> Not used for answers</Badge>}
+      {/* Line 3: controls */}
+      <div className="ml-7 mt-2 flex flex-wrap items-center gap-2">
+        <Select
+          inputSize="sm"
+          aria-label={`Category of ${doc.displayName}`}
+          value={doc.category}
+          onChange={(e) => update.mutate({ category: e.target.value as DocumentCategory })}
+          className="w-36"
+        >
+          {Object.entries(CATEGORY_LABELS).map(([k, l]) => (
+            <option key={k} value={k}>
+              {l}
+            </option>
+          ))}
+        </Select>
+        <Tooltip content="Examinable material defines what questions can test. Supporting material may explain, but never sets exam scope.">
+          <span>
+            <Segmented<"examinable" | "supporting">
+              label={`Role of ${doc.displayName} in exam scope`}
+              value={doc.examinable ? "examinable" : "supporting"}
+              onChange={(r) => update.mutate({ examinable: r === "examinable" })}
+              options={[
+                { value: "examinable", label: "Examinable" },
+                { value: "supporting", label: "Supporting" },
+              ]}
+              className="h-7"
+            />
+          </span>
+        </Tooltip>
         <Popover>
           <PopoverTrigger asChild>
             <Button size="sm" variant="ghost" icon={<FolderInput />}>
-              {assigned.length ? "Chapters" : "Assign to chapters"}
+              {assigned.length ? `Chapters (${assigned.length})` : "Assign to chapters"}
             </Button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-72">
@@ -340,7 +342,7 @@ function DocumentRow({ doc, chapters, onNewVersion }: { doc: DocumentSummary; ch
                 The rest is ready.
               </>
             )}
-            <span className="text-fg-secondary"> Export a searchable PDF, or add the text manually.</span>
+            <span className="text-fg"> Export a searchable PDF, or add the text manually.</span>
           </div>
           <Button size="sm" variant="secondary" icon={<ClipboardPaste />} onClick={() => setManualOpen(true)}>
             Add text
@@ -455,11 +457,12 @@ export function MaterialsPanel({ course, chapterId, chapters }: { course: Course
   }, [importPaths]);
 
   const all = docs.data ?? [];
+  const noneExaminable = all.length > 0 && all.every((d) => !d.examinable);
   const visible = chapterId ? all.filter((d) => d.chapterIds.includes(chapterId)) : all;
   const elsewhere = chapterId ? all.length - visible.length : 0;
 
   return (
-    <Card className="relative">
+    <Card className={cn("relative transition-colors", dragging && "border-2 border-dashed border-accent bg-accent-soft")}>
       <CardHeader
         title={chapterName ? `Materials — ${chapterName}` : "Materials"}
         actions={
@@ -474,7 +477,7 @@ export function MaterialsPanel({ course, chapterId, chapters }: { course: Course
         {all.length === 0 && !docs.isLoading ? (
           <EmptyState
             icon={FileUp}
-            title="No materials in this course"
+            title={chapterName ? "No materials for this chapter yet" : "No materials in this course"}
             className="pb-10 pt-8"
             action={
               <Button variant="primary" icon={<Upload />} loading={importing > 0} onClick={() => pick()}>
@@ -486,6 +489,12 @@ export function MaterialsPanel({ course, chapterId, chapters }: { course: Course
           </EmptyState>
         ) : (
           <>
+            {noneExaminable && (
+              <p className="mt-3 flex items-start gap-1.5 rounded-md bg-info-bg px-3 py-2 text-callout text-fg">
+                <Layers className="mt-0.5 size-4 shrink-0 text-info-fg" aria-hidden />
+                New files start as Supporting. Mark slides or past exams as Examinable to let them set exam scope.
+              </p>
+            )}
             {visible.length === 0 && (
               <p className="py-4 text-callout text-fg-secondary">No materials are assigned to this chapter yet. Import files here, or assign existing ones with “Assign to chapters”.</p>
             )}
@@ -502,12 +511,10 @@ export function MaterialsPanel({ course, chapterId, chapters }: { course: Course
         )}
       </div>
       {dragging && (
-        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-overlay">
-          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-accent bg-raised px-10 py-8 shadow-4">
-            <FileUp className="size-6 text-accent-text" aria-hidden />
-            <p className="text-title-3 text-fg">Drop to import into {course.code}</p>
-            <p className="text-callout text-fg-secondary">{chapterName ? `Assigned to ${chapterName}` : "Course-wide"} · PDF, .txt or .md</p>
-          </div>
+        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-lg bg-accent-soft/90" role="status">
+          <FileUp className="size-6 text-accent-text" aria-hidden />
+          <p className="text-title-3 text-fg">Drop to import into {chapterName ?? course.code}</p>
+          <p className="text-callout text-fg-secondary">PDF, .txt or .md · copied into StudySpace</p>
         </div>
       )}
     </Card>

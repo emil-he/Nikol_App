@@ -6,7 +6,7 @@ import { Button, Kbd } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/field";
 import { Banner, CourseChip, InlineNote, ProvenanceChip } from "@/components/ui/status";
 import { EmptyState } from "@/components/ui/misc";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/overlay";
+import { Menu, MenuContent, MenuItem, MenuTrigger, Tooltip } from "@/components/ui/overlay";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { aiApi, aiKeys, MANAGE_USAGE_URL, tutorApi, type Message } from "@/lib/ipc/ai";
@@ -19,14 +19,15 @@ import type { Course } from "@/lib/ipc/types";
 import { useNavigate } from "react-router-dom";
 import { renderMarkdown } from "./markdown";
 import { SourceChip } from "@/features/documents/SourceChip";
+import { openSource } from "@/features/documents/sourceViewer";
 import { ContextDisclosure } from "@/features/documents/ContextDisclosure";
 import { PlanWelcome } from "@/features/connections/ChatGptCard";
 import { useAiStatus } from "@/features/connections/useAiStatus";
 
 const POLICY_CHIP = {
-  strict: { Icon: ShieldCheck, label: "Strict sources" },
-  exam_only: { Icon: Layers, label: "Exam scope" },
-  general: { Icon: Globe, label: "General — outside knowledge labeled" },
+  strict: { Icon: ShieldCheck, label: "Strict sources", help: "Answers use only this course's enabled materials; anything they don't cover is declined. Change it in course Settings." },
+  exam_only: { Icon: Layers, label: "Exam scope", help: "Examinable materials define scope; supporting materials may only clarify. Change it in course Settings." },
+  general: { Icon: Globe, label: "General — outside knowledge labeled", help: "General knowledge may be added, always labeled as not from your materials. Change it in course Settings." },
 } as const;
 
 export interface TutorTabProps {
@@ -38,23 +39,86 @@ export interface TutorTabProps {
   onAddToCheatSheet?: (text: string, message: Message) => void;
 }
 
+function timeLabel(ms: number) {
+  return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(ms));
+}
+
 function AssistantBody({ m, onAddToCheatSheet }: { m: Message; onAddToCheatSheet?: TutorTabProps["onAddToCheatSheet"] }) {
-  const html = React.useMemo(() => renderMarkdown(m.content), [m.content]);
   const system = m.provider === "system";
+  const [active, setActive] = React.useState<string | null>(null);
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+  const byLabel = React.useMemo(() => new Map(m.sources.map((s) => [s.label, s])), [m.sources]);
+  const html = React.useMemo(
+    () =>
+      renderMarkdown(m.content, (label) => {
+        const s = byLabel.get(label);
+        if (!s) return null;
+        return `Source ${label.slice(1)}: ${s.documentName}${s.pageLabel ? `, page ${s.pageLabel}` : ""}. Opens the source.`;
+      }),
+    [m.content, byLabel],
+  );
+  // Inline [S#] ↔ source chip highlighting (design review #2, P1-2).
+  React.useEffect(() => {
+    bodyRef.current?.querySelectorAll<HTMLElement>("[data-cite]").forEach((el) => {
+      if (el.dataset.cite === active) el.setAttribute("data-active", "true");
+      else el.removeAttribute("data-active");
+    });
+  }, [active, html]);
+  const openCite = (label: string) => {
+    const s = byLabel.get(label);
+    if (s) openSource({ versionId: s.documentVersionId, pageIndex: s.pageIndex, chunkId: s.chunkId, label: s.label, title: s.documentName });
+  };
+  const citeOf = (t: EventTarget | null) => (t instanceof HTMLElement ? t.closest<HTMLElement>("[data-cite][role=button]")?.dataset.cite ?? null : null);
   return (
     <div className="min-w-0 flex-1">
       <div className="mb-1 flex flex-wrap items-center gap-2">
-        <span className="text-caption text-fg-secondary">Tutor</span>
+        <span className="text-caption text-fg-secondary">
+          Tutor <span className="font-normal text-fg-tertiary">· {timeLabel(m.createdAt)}</span>
+        </span>
         {m.isDemo && <ProvenanceChip kind="demo" />}
         {!m.isDemo && !system && m.state === "complete" && <ProvenanceChip kind="generated" label={m.model ?? "Generated"} />}
       </div>
-      {m.content && <div className={cn("prose-reading [&_.cite]:rounded-xs [&_.cite]:bg-inset [&_.cite]:px-1 [&_.cite]:font-sans [&_.cite]:text-caption [&_.cite]:text-fg-secondary", system && "text-fg-secondary")} dangerouslySetInnerHTML={{ __html: html }} />}
+      {m.content && (
+        <div
+          ref={bodyRef}
+          className={cn(
+            "prose-reading [&_.cite]:rounded-xs [&_.cite]:bg-inset [&_.cite]:px-1 [&_.cite]:font-sans [&_.cite]:text-caption [&_.cite]:text-fg-secondary [&_.cite[role=button]]:[cursor:pointer] [&_.cite[role=button]:hover]:text-fg [&_.cite[role=button]:focus-visible]:outline-2 [&_.cite[role=button]:focus-visible]:outline-offset-1 [&_.cite[role=button]:focus-visible]:outline-focus [&_.cite[data-active]]:ring-1 [&_.cite[data-active]]:ring-accent",
+            system && "text-fg-secondary",
+          )}
+          onClick={(e) => {
+            const c = citeOf(e.target);
+            if (c) openCite(c);
+          }}
+          onKeyDown={(e) => {
+            const c = citeOf(e.target);
+            if (c && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault();
+              openCite(c);
+            }
+          }}
+          onMouseOver={(e) => setActive(citeOf(e.target))}
+          onMouseLeave={() => setActive(null)}
+          onFocus={(e) => setActive(citeOf(e.target))}
+          onBlur={() => setActive(null)}
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+      )}
       {m.state === "interrupted" && <InlineNote tone="warning" className="mt-2">Stopped before finishing — this answer is incomplete.</InlineNote>}
       {m.state === "failed" && <InlineNote tone="danger" className="mt-2">No answer{m.errorCode ? ` (${m.errorCode.replace(/_/g, " ")})` : ""}. Nothing was saved as a reply.</InlineNote>}
       {m.sources.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Sources">
           {m.sources.map((s) => (
-            <SourceChip key={s.chunkId} label={s.label} documentName={s.documentName} pageLabel={s.pageLabel} versionId={s.documentVersionId} pageIndex={s.pageIndex} chunkId={s.chunkId} />
+            <SourceChip
+              key={s.chunkId}
+              label={s.label}
+              documentName={s.documentName}
+              pageLabel={s.pageLabel}
+              versionId={s.documentVersionId}
+              pageIndex={s.pageIndex}
+              chunkId={s.chunkId}
+              active={active === s.label}
+              onHoverChange={(on) => setActive(on ? s.label : null)}
+            />
           ))}
         </div>
       )}
@@ -78,22 +142,29 @@ function AssistantBody({ m, onAddToCheatSheet }: { m: Message; onAddToCheatSheet
   );
 }
 
+/**
+ * Study-log layout (design review #2): no bubbles, everything left-aligned.
+ * Questions are quiet inset blocks; answers are borderless serif. Each
+ * question starts a new unit (larger gap before it).
+ */
 function MessageRow({ m, onAddToCheatSheet }: { m: Message; onAddToCheatSheet?: TutorTabProps["onAddToCheatSheet"] }) {
   if (m.role === "user") {
     return (
-      <li className="flex gap-3">
-        <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-pill bg-inset">
+      <li className="mt-8 flex gap-3 first:mt-0">
+        <div className="mt-2.5 flex size-6 shrink-0 items-center justify-center rounded-pill bg-inset">
           <User className="size-3.5 text-fg-secondary" aria-hidden />
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="mb-1 text-caption text-fg-secondary">You</p>
-          <p className="whitespace-pre-wrap text-body-lg text-fg">{m.content}</p>
+        <div className="min-w-0 flex-1 rounded-lg bg-inset px-4 py-3">
+          <p className="mb-1 text-caption text-fg-secondary">
+            You <span className="font-normal text-fg-tertiary">· {timeLabel(m.createdAt)}</span>
+          </p>
+          <p className="whitespace-pre-wrap text-body-lg font-medium text-fg">{m.content}</p>
         </div>
       </li>
     );
   }
   return (
-    <li className="flex gap-3">
+    <li className="mt-4 flex gap-3">
       <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-pill border border-line bg-surface">
         <Bot className="size-3.5 text-fg-secondary" aria-hidden />
       </div>
@@ -260,10 +331,16 @@ export function TutorTab({ course, onAddToCheatSheet }: TutorTabProps) {
       <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface" aria-label="Tutor chat">
         <div className="flex flex-wrap items-center gap-2 border-b border-line-subtle px-4 py-2">
           <CourseChip color={course.color} code={course.code} />
-          <span className="inline-flex h-[22px] items-center gap-1 rounded-sm bg-inset px-2 text-caption text-fg-secondary [&_svg]:size-3">
-            <policy.Icon aria-hidden />
-            {policy.label}
-          </span>
+          <Tooltip content={policy.help}>
+            <button
+              type="button"
+              onClick={() => navigate(`/courses/${course.id}/settings`)}
+              className="inline-flex h-[22px] items-center gap-1 rounded-sm bg-inset px-2 text-caption text-fg-secondary hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&_svg]:size-3"
+            >
+              <policy.Icon aria-hidden />
+              {policy.label}
+            </button>
+          </Tooltip>
           {active && renaming !== null ? (
             <form
               className="flex items-center gap-1.5"
@@ -344,7 +421,7 @@ export function TutorTab({ course, onAddToCheatSheet }: TutorTabProps) {
                 Answers come from this course's materials, with links to the exact page. The tutor tells you when your materials don't cover something.
               </EmptyState>
             )}
-            <ul className="flex flex-col gap-6">
+            <ul className="flex flex-col">
               {shown.map((m) => (
                 <MessageRow key={m.id} m={m} onAddToCheatSheet={onAddToCheatSheet} />
               ))}
@@ -353,7 +430,7 @@ export function TutorTab({ course, onAddToCheatSheet }: TutorTabProps) {
                   {!shown.some((m) => m.role === "user" && m.content === pending.text && m.createdAt > Date.now() - 60_000) && (
                     <MessageRow m={{ id: "pending-user", conversationId: "", role: "user", content: pending.text, state: "complete", sources: [], provider: null, model: null, isDemo: false, errorCode: null, createdAt: Date.now() }} />
                   )}
-                  <li className="flex gap-3" aria-live="polite" aria-busy="true">
+                  <li className="mt-4 flex gap-3" aria-live="polite" aria-busy="true">
                     <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-pill border border-line bg-surface">
                       <Bot className="size-3.5 text-fg-secondary" aria-hidden />
                     </div>

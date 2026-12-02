@@ -16,6 +16,8 @@ export function SourceChip({
   available = true,
   label,
   className,
+  active,
+  onHoverChange,
 }: {
   documentName: string;
   pageLabel: string;
@@ -26,6 +28,9 @@ export function SourceChip({
   /** Citation label, e.g. "S2". */
   label?: string;
   className?: string;
+  /** Highlighted because the matching inline citation is hovered/focused. */
+  active?: boolean;
+  onHoverChange?: (hovered: boolean) => void;
 }) {
   if (!available) {
     return (
@@ -39,9 +44,14 @@ export function SourceChip({
   return (
     <button
       type="button"
-      onClick={() => openSource({ versionId, pageIndex, chunkId, title: documentName })}
+      onClick={() => openSource({ versionId, pageIndex, chunkId, label, title: documentName })}
+      onMouseEnter={() => onHoverChange?.(true)}
+      onMouseLeave={() => onHoverChange?.(false)}
+      onFocus={() => onHoverChange?.(true)}
+      onBlur={() => onHoverChange?.(false)}
       className={cn(
         "inline-flex h-[22px] max-w-72 items-center gap-1 rounded-sm bg-inset px-2 text-caption text-fg-secondary transition-colors hover:bg-pressed hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&_svg]:size-3 [&_svg]:shrink-0",
+        active && "text-fg ring-1 ring-accent",
         className,
       )}
       aria-label={`Open source ${label ?? ""} ${documentName}, ${where}`}

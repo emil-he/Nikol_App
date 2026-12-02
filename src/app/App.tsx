@@ -11,7 +11,6 @@ import { useApp } from "./appStore";
 import { applyAppearance, watchSystemTheme } from "./theme";
 import { router } from "./routes";
 import { ExtractionWorker } from "@/features/documents/ExtractionWorker";
-import { SourceViewerHost } from "@/features/documents/SourceViewerHost";
 
 export function App() {
   const boot = useApp((s) => s.boot);
@@ -46,9 +45,8 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={500}>
         {settings.onboardingCompleted ? <RouterProvider router={router} /> : <Onboarding />}
-        {/* documents: background PDF extraction queue + global source viewer (Phase 5) */}
+        {/* documents: background PDF extraction queue (Phase 5); the source viewer lives in AppShell */}
         <ExtractionWorker />
-        <SourceViewerHost />
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>

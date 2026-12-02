@@ -21,7 +21,7 @@ Branch: `worktree-agent-a218c1d847eff4af5` (from `1b7525b`). Exit criterion (spe
 
 | Item | State |
 |---|---|
-| Rust unit/integration tests | 75 passing (`cargo test --lib`) |
+| Rust unit/integration tests | 72 passing (`cargo test --lib`; 47 new) |
 | Frontend | `tsc --noEmit` clean, `vitest` 4 passing, `vite build` OK |
 | Manual UI pass (Windows 11, debug build, synthetic PDFs) | Done — see TEST_PLAN §6 |
 | Demo provider | Implemented; all output labelled Demo |

@@ -8,7 +8,6 @@ import { toast } from "@/components/ui/toast";
 import { aiApi, aiKeys } from "@/lib/ipc/ai";
 import { isIpcError, requestId } from "@/lib/ipc/client";
 import type { Course } from "@/lib/ipc/types";
-import { plural } from "@/lib/format";
 import { ContextDisclosure } from "./ContextDisclosure";
 
 /** "Suggest topics" from imported materials. Suggestions arrive as *proposed* topics the student must confirm. */
@@ -21,8 +20,8 @@ export function InventoryProposer({ course, chapterId, onProposed }: { course: C
     onSuccess: (r) => {
       setOpen(false);
       onProposed();
+      // Suggestions appear in place in the proposed section; only report the empty case.
       if (r.created === 0) toast.info("No new topics were found in these materials.");
-      else toast.success(`${plural(r.created, "topic")} suggested — review them below`);
     },
     onError: (e) => toast.error(isIpcError(e) ? e.message : "Topic suggestions failed."),
   });

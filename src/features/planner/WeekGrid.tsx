@@ -389,6 +389,18 @@ function titleLines(h: number, withTime: boolean): number {
 
 const chipBase = "absolute overflow-hidden text-left text-caption outline-none [-webkit-user-drag:none] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
 
+/**
+ * Narrow columns can't afford "FIN 301 · Ch 5 Round 2 — …": the course is already
+ * identified by colour, the code line and the accessible name, so show the task part.
+ */
+export function displayTitle(title: string, code?: string | null): string {
+  if (!code) return title;
+  const t = title.trimStart();
+  if (!t.startsWith(code)) return title;
+  const rest = t.slice(code.length).replace(/^\s*[·:—–-]\s*/, "");
+  return rest.length > 0 ? rest : title;
+}
+
 function ChipBody({
   icon,
   code,
@@ -415,7 +427,7 @@ function ChipBody({
       <p className={cn("flex items-start gap-1 font-medium leading-4", titleClass)}>
         {icon}
         <span className="min-w-0 break-words" style={{ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: short ? 1 : titleLines(h, showTime), overflow: "hidden" }}>
-          {title}
+          {displayTitle(title, code)}
         </span>
       </p>
       {showTime && <p className={cn("truncate font-normal tabular-nums text-fg-secondary", timeUnderTitle ? "mt-0.5" : "mt-auto pb-1")}>{time}</p>}
@@ -496,7 +508,7 @@ function BlockChip({
 function BusyChip({ b, style, tz, h }: { b: BusyView; style: React.CSSProperties; tz: string; h: number }) {
   return (
     <Tooltip content={`${b.label} · ${b.calendar} · ${timeRange(b.start, b.end, tz)}`}>
-      <div role="note" tabIndex={-1} aria-label={`Busy, ${b.label}, ${b.calendar}, ${timeRange(b.start, b.end, tz)}`} className={cn(chipBase, "hatch-busy rounded-sm bg-block-busy text-fg-secondary")} style={style}>
+      <div role="note" tabIndex={0} aria-label={`Busy, ${b.label}, ${b.calendar}, ${timeRange(b.start, b.end, tz)}`} className={cn(chipBase, "hatch-busy rounded-sm bg-block-busy text-fg-secondary")} style={style}>
         <ChipBody icon={<CalendarDays className="mt-0.5 size-3 shrink-0" aria-hidden />} title={b.label} time={compactRange(b.start, b.end, tz)} h={h} titleClass="font-normal" timeUnderTitle />
       </div>
     </Tooltip>

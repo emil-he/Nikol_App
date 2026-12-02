@@ -1,3 +1,4 @@
+import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, ChevronRight, Hourglass } from "lucide-react";
@@ -272,6 +273,7 @@ export function EntryForm({
         }
       }}
     >
+      <UnsavedChangesGuard when={dirty && !save.isPending && !merge.isPending} what="this cheat-sheet entry" />
       {(proposed || caption) && (
         <div className="flex flex-col gap-1">
           {proposed && draft && (

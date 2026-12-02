@@ -13,6 +13,7 @@ import { hhmmToMinutes, minutesToHHMM } from "@/lib/format";
 import { applyAppearance } from "@/app/theme";
 import type { Preferences, Settings, SettingsPatch, Theme } from "@/lib/ipc/types";
 import { AvailabilityEditor } from "./AvailabilityEditor";
+import { NumberField } from "./NumberField";
 import { ConnectionsSection } from "@/features/connections/ConnectionsSection";
 import { DataSection } from "@/features/backup/DataSection";
 import { cn } from "@/lib/cn";
@@ -41,31 +42,6 @@ function useSaveSettings() {
     },
     onError: (e) => toast.error(isIpcError(e) ? e.message : "Could not save settings."),
   });
-}
-
-function NumberField({ label, value, onCommit, min, max, suffix, help }: { label: string; value: number; onCommit: (n: number) => void; min: number; max: number; suffix: string; help?: string }) {
-  const [v, setV] = React.useState(String(value));
-  React.useEffect(() => setV(String(value)), [value]);
-  const id = React.useId();
-  return (
-    <Field label={label} htmlFor={id} help={help}>
-      <div className="flex items-center gap-2">
-        <Input
-          id={id}
-          inputMode="numeric"
-          className="w-24 tabular-nums"
-          value={v}
-          onChange={(e) => setV(e.target.value)}
-          onBlur={() => {
-            const n = Number(v);
-            if (Number.isFinite(n) && n >= min && n <= max) onCommit(Math.round(n));
-            else setV(String(value));
-          }}
-        />
-        <span className="text-callout text-fg-secondary">{suffix}</span>
-      </div>
-    </Field>
-  );
 }
 
 function TimeField({ label, value, onCommit, help, allowEmpty }: { label: string; value: number | null; onCommit: (m: number | null) => void; help?: string; allowEmpty?: boolean }) {
@@ -104,8 +80,37 @@ export function SettingsPage() {
 
   const scrollTo = (id: string) => {
     setActive(id);
-    document.getElementById(`settings-${id}`)?.scrollIntoView({ block: "start" });
+    const el = document.getElementById(`settings-${id}`);
+    el?.scrollIntoView({ block: "start" });
+    // Move keyboard focus to the section so screen readers follow the jump.
+    if (el) {
+      el.setAttribute("tabindex", "-1");
+      el.focus({ preventScroll: true });
+    }
   };
+
+  // Keep the section nav in sync while the user scrolls (Phase 5 note).
+  React.useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const visible = new Map<string, number>();
+    const obs = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          const id = e.target.id.replace("settings-", "");
+          if (e.isIntersecting) visible.set(id, e.boundingClientRect.top);
+          else visible.delete(id);
+        }
+        const top = SECTIONS.map((s) => s.id).find((id) => visible.has(id));
+        if (top) setActive(top);
+      },
+      { rootMargin: "0px 0px -60% 0px", threshold: 0 },
+    );
+    for (const s of SECTIONS) {
+      const el = document.getElementById(`settings-${s.id}`);
+      if (el) obs.observe(el);
+    }
+    return () => obs.disconnect();
+  }, []);
 
   return (
     <Page width="wide">
@@ -118,6 +123,7 @@ export function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => scrollTo(s.id)}
+                  aria-current={active === s.id ? "location" : undefined}
                   className={cn(
                     "flex h-[30px] w-full items-center rounded-sm px-2 text-left text-callout text-fg-secondary hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
                     active === s.id && "bg-selected font-medium text-fg",

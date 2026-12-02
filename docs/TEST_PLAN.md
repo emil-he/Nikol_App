@@ -137,3 +137,23 @@ Other new suites: chunking bounds/overlap/page labels (5), FTS injection safety 
 **Manual (Windows 11 debug build, synthetic fixtures from `scripts/dev/make_fixture_pdf.py`):** PDF import → PDF.js extraction (5 pages; printed labels i, ii, 1, 2, 3 stored exactly) → Ready; scanned PDF → "Scan — needs text" with manual-text workaround; source viewer renders pages under the production CSP; demo topic suggestions arrive as proposed + Demo; demo tutor answer streams with validated citations; a citation chip opens the exact page.
 
 **Not yet verified:** live ChatGPT in-app sign-in, a live tutor answer, json_schema support with plan tokens, revocation — pending a session with the owner. macOS (WKWebView) behaviour of the PDF.js legacy build — pending a real-Mac smoke test.
+
+## 9. Phase 6 tests (practice, grading, mastery, revision) — 2026-12-02
+
+| Area | Tests | Location |
+|---|---|---|
+| Mastery rules matrix | thresholds, different-day + ≥24 h rule, assisted never promotes (T07), demotion, streak break, multi-topic ambiguity | `domain::mastery::tests` |
+| Attempt classification | first / retest / delayed / mixed / hinted / correction / I don't know | `domain::mastery::tests` |
+| Revision intervals | next-day / 2 d / 6 d, exam clamping, never in the past; queue dedupe + supersede (history kept); workload; CSV formula escaping | `domain::mastery::tests`, `services::revision::tests` |
+| T05 | fabricated chunk rejected at generation; grader awards above rubric rejected, no grade written, retry grades once (idempotent) | `services::practice_tests` |
+| T07 | hint then correct answer → `hinted`, not independent, topic stays not tested, guided review queued | `services::practice_tests` |
+| T08 | partial first answer, immediate correction, independent retest, delayed retest → all kept; mastered only on another day | `services::practice_tests` |
+| T09 | manual flag survives mastery; I don't know = graded zero with answer shown | `services::practice_tests` |
+| T11 | reopen DB mid-round → same question, draft restored, `resumed` | `services::practice_tests` |
+| Answer secrecy | serialized session before submission contains no rubric text / correct choices / rationale | `services::practice_tests` |
+| Generation | idempotent per request id, no duplicate records, sourced questions, exact duplicates dropped | `services::practice_tests` |
+| MCQ | deterministic recorded shuffle, local grading | `services::practice_tests` |
+| Disputes / follow-ups | override keeps original, mastery uses corrected score, invalid corrections rejected; follow-ups are immediate corrections | `services::practice_tests` |
+| Frontend helpers | submit gating, corrected score, progress strip, inline-math split, MCQ keys | `src/features/practice/practiceState.test.ts` |
+
+Not automated: the practice UI flows (Playwright is pending approval). They were verified manually with screenshots (see `docs/progress/phase-6.md`).

@@ -401,3 +401,19 @@ async fn review_round_re_presents_flagged_questions_and_mixed_round_targets_weak
     let w = revision::workload(&fx.db, Some(&fx.course), fx.clock.now_ms() + 10 * DAY_MS).unwrap();
     assert!(w.open_items >= 1);
 }
+
+#[tokio::test]
+async fn permanent_course_delete_removes_practice_records() {
+    let fx = fixture();
+    let r = round(&fx, &["written"]);
+    generate(&fx, &r, "gen-1").await;
+    let q = practice::open(&fx.db, &fx.clock, &r).unwrap().current.unwrap().question_id;
+    submit(&fx, &r, &q, "an answer", "sub-1").await;
+    revision::set_flag(&fx.db, &fx.clock, &q, true, None).unwrap();
+    crate::services::courses::course_delete_permanently(&fx.db, &fx.course, "FIN301").unwrap();
+    let left: i64 = fx
+        .db
+        .with(|c| Ok(c.query_row("SELECT (SELECT count(*) FROM round_item) + (SELECT count(*) FROM question_attempt) + (SELECT count(*) FROM revision_item) + (SELECT count(*) FROM mastery_record)", [], |x| x.get(0))?))
+        .unwrap();
+    assert_eq!(left, 0);
+}

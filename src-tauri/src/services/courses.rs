@@ -566,6 +566,8 @@ pub fn course_delete_permanently(db: &Db, id: &str, confirm_code: &str) -> AppRe
             "DELETE FROM mastery_record WHERE course_id = ?1",
             "DELETE FROM grade_override WHERE attempt_id IN (SELECT id FROM question_attempt WHERE course_id = ?1)",
             "DELETE FROM evaluation WHERE attempt_id IN (SELECT id FROM question_attempt WHERE course_id = ?1)",
+            "DELETE FROM round_item WHERE round_id IN (SELECT id FROM study_round WHERE course_id = ?1)
+                OR question_id IN (SELECT id FROM question WHERE course_id = ?1)",
             "UPDATE question_attempt SET parent_attempt_id = NULL WHERE course_id = ?1",
             "DELETE FROM question_attempt WHERE course_id = ?1",
             "DELETE FROM question_state WHERE question_id IN (SELECT id FROM question WHERE course_id = ?1)",

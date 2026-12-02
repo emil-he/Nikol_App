@@ -461,3 +461,69 @@ async fn cancelled_attempt_is_never_graded_and_does_not_touch_the_new_attempt() 
     let st: String = fx.db.with(|c| Ok(c.query_row("SELECT status FROM question_attempt WHERE id = ?1", [&b], |x| x.get(0))?)).unwrap();
     assert_eq!(st, "evaluated");
 }
+
+fn draft_answer(fx: &Fx, q: &str) -> Result<crate::services::cheatsheets::CheatDraft, crate::error::AppError> {
+    crate::services::cheatsheets::draft_from_source(
+        &fx.db,
+        &crate::services::cheatsheets::DraftSource::Question { course_id: fx.course.clone(), question_id: q.into(), attempt_id: None, mode: "with_answer".into() },
+    )
+}
+
+/// Review M2: "Reveal the answer and save it now" must work — reveal sets the round
+/// item's flag (the single source of truth) and the attempt then counts as assisted.
+#[tokio::test]
+async fn reveal_then_add_to_cheat_sheet_returns_the_answer() {
+    let fx = fixture();
+    let r = round(&fx, &["written"]);
+    generate(&fx, &r, "gen-m2").await;
+    let q = practice::open(&fx.db, &fx.clock, &r).unwrap().current.unwrap().question_id;
+    assert_eq!(draft_answer(&fx, &q).unwrap_err().code, ErrorCode::PermissionDenied, "no answer before submit or reveal");
+    practice::reveal(&fx.db, &fx.clock, &r, &q).unwrap();
+    let d = draft_answer(&fx, &q).expect("revealed answer is available for the cheat sheet");
+    assert!(!d.body_html.is_empty());
+    // The attempt after a reveal is assisted.
+    let input = SubmitInput { answer: "cost of debt and equity".into(), choice_ids: vec![], i_dont_know: false, request_id: "m2-sub".into() };
+    let a = practice::begin_submit(&fx.db, &fx.clock, &r, &q, &input).unwrap();
+    let independent: i64 = fx.db.with(|c| Ok(c.query_row("SELECT independent FROM question_attempt WHERE id = ?1", [&a], |x| x.get(0))?)).unwrap();
+    assert_eq!(independent, 0);
+}
+
+/// Review M3: while a retest of a previously answered question is open and unanswered,
+/// the cheat-sheet paths must not show the answer (it would make the retest assisted
+/// without recording it). After an explicit reveal it is allowed and assisted.
+#[tokio::test]
+async fn open_retest_hides_the_answer_until_explicitly_revealed() {
+    let fx = fixture();
+    let r = round(&fx, &["written"]);
+    generate(&fx, &r, "gen-m3").await;
+    let q = practice::open(&fx.db, &fx.clock, &r).unwrap().current.unwrap().question_id;
+    submit(&fx, &r, &q, "cost of debt and equity at market value", "m3-first").await;
+    let first: String = fx.db.with(|c| Ok(c.query_row("SELECT id FROM question_attempt WHERE request_id = 'm3-first'", [], |x| x.get(0))?)).unwrap();
+    assert!(draft_answer(&fx, &q).is_ok(), "after an answered round with nothing open, the answer is fine to save");
+
+    // A week later the question is re-presented in a review round.
+    fx.clock.advance_s(7 * 86_400);
+    let item: String = crate::domain::clock::new_id();
+    fx.db
+        .with(|c| {
+            c.execute(
+                "INSERT INTO revision_item(id, course_id, question_id, origin, reason, created_at, updated_at) VALUES (?1, ?2, ?3, 'manual', 'flagged', 0, 0)",
+                rusqlite::params![item, fx.course, q],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let review = rounds::create_review(&fx.db, &fx.clock, &fx.course, &[item]).unwrap();
+    practice::open(&fx.db, &fx.clock, &review).unwrap();
+
+    assert_eq!(draft_answer(&fx, &q).unwrap_err().code, ErrorCode::PermissionDenied, "open retest: no answer via the question path");
+    let fb = crate::services::cheatsheets::draft_from_source(&fx.db, &crate::services::cheatsheets::DraftSource::Feedback { course_id: fx.course.clone(), attempt_id: first.clone() });
+    assert_eq!(fb.unwrap_err().code, ErrorCode::PermissionDenied, "open retest: no answer via the old attempt's feedback");
+
+    practice::reveal(&fx.db, &fx.clock, &review, &q).unwrap();
+    assert!(draft_answer(&fx, &q).is_ok());
+    let input = SubmitInput { answer: "cost of debt and equity".into(), choice_ids: vec![], i_dont_know: false, request_id: "m3-retest".into() };
+    let a = practice::begin_submit(&fx.db, &fx.clock, &review, &q, &input).unwrap();
+    let independent: i64 = fx.db.with(|c| Ok(c.query_row("SELECT independent FROM question_attempt WHERE id = ?1", [&a], |x| x.get(0))?)).unwrap();
+    assert_eq!(independent, 0, "a revealed retest is assisted");
+}

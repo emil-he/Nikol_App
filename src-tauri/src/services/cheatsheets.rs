@@ -561,11 +561,23 @@ fn question_info(c: &Connection, course_id: &str, question_id: &str) -> AppResul
 }
 
 /// True when showing this question's answer can no longer influence an
-/// independent attempt: the student revealed it (assisted) or has submitted.
+/// independent attempt (review M2/M3).
+///
+/// Source of truth: `round_item.answer_revealed` (written by `practice::reveal`;
+/// the legacy `question_state` table is not used). Rules:
+/// * If the question is waiting for an answer in any round (an open item that is
+///   not yet submitted) the answer is allowed only when that item was explicitly
+///   revealed, which also makes the coming attempt assisted.
+/// * Otherwise it is allowed once the student has submitted an answer.
 fn answer_allowed(c: &Connection, question_id: &str) -> AppResult<bool> {
-    let revealed: Option<i64> = c.query_row("SELECT answer_revealed FROM question_state WHERE question_id = ?1", [question_id], |r| r.get(0)).optional()?;
-    if revealed == Some(1) {
-        return Ok(true);
+    let (open, open_unrevealed): (i64, i64) = c.query_row(
+        "SELECT count(*), COALESCE(sum(CASE WHEN answer_revealed = 0 THEN 1 ELSE 0 END), 0) FROM round_item
+         WHERE question_id = ?1 AND state IN ('not_started','presenting','draft_answer','skipped')",
+        [question_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if open > 0 {
+        return Ok(open_unrevealed == 0);
     }
     let submitted: i64 = c.query_row(
         "SELECT count(*) FROM question_attempt WHERE question_id = ?1 AND status IN ('submitted','evaluating','evaluated')",
@@ -573,6 +585,14 @@ fn answer_allowed(c: &Connection, question_id: &str) -> AppResult<bool> {
         |r| r.get(0),
     )?;
     Ok(submitted > 0)
+}
+
+fn answer_hidden_error() -> AppError {
+    AppError::new(
+        ErrorCode::PermissionDenied,
+        "The answer isn't available yet. Submit your answer first, or reveal it (the attempt will count as assisted).",
+    )
+    .retryable(false)
 }
 
 struct AnswerContent {
@@ -669,11 +689,7 @@ pub fn draft_from_source(db: &Db, src: &DraftSource) -> AppResult<CheatDraft> {
                 }),
                 "with_answer" => {
                     if !answer_allowed(c, question_id)? {
-                        return Err(AppError::new(
-                            ErrorCode::PermissionDenied,
-                            "The answer isn't available yet. Submit your answer first, or reveal it (the attempt will count as assisted).",
-                        )
-                        .retryable(false));
+                        return Err(answer_hidden_error());
                     }
                     let a = answer_content(c, question_id, attempt_id.as_deref(), &q)?;
                     Ok(CheatDraft {
@@ -695,6 +711,10 @@ pub fn draft_from_source(db: &Db, src: &DraftSource) -> AppResult<CheatDraft> {
                 c.query_row("SELECT question_id, status FROM question_attempt WHERE id = ?1", [attempt_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
             if status != "evaluated" {
                 return Err(AppError::invalid("This attempt hasn't been graded yet."));
+            }
+            // An old attempt's feedback must not leak the answer into an open retest (M3).
+            if !answer_allowed(c, &question_id)? {
+                return Err(answer_hidden_error());
             }
             let q = question_info(c, course_id, &question_id)?;
             let a = answer_content(c, &question_id, Some(attempt_id), &q)?;
@@ -1314,7 +1334,12 @@ mod tests {
         let (db, clock, course) = setup();
         insert_question(&db, &course, "q2");
         db.with(|c| {
-            c.execute("INSERT INTO question_state(question_id, answer_revealed, updated_at) VALUES ('q2', 1, 0)", [])?;
+            // Reveal through the round item, the single source of truth (review M2).
+            c.execute(
+                "INSERT INTO study_round(id, course_id, round_type, title, created_at, updated_at) VALUES ('r2', ?1, 'definitions', 'R', 0, 0)",
+                [&course],
+            )?;
+            c.execute("INSERT INTO round_item(round_id, question_id, ordinal, state, answer_revealed, updated_at) VALUES ('r2', 'q2', 1, 'presenting', 1, 0)", [])?;
             Ok(())
         })
         .unwrap();

@@ -527,3 +527,44 @@ async fn open_retest_hides_the_answer_until_explicitly_revealed() {
     let independent: i64 = fx.db.with(|c| Ok(c.query_row("SELECT independent FROM question_attempt WHERE id = ?1", [&a], |x| x.get(0))?)).unwrap();
     assert_eq!(independent, 0, "a revealed retest is assisted");
 }
+
+/// Review L1: a second dispute that sends only some rubric items keeps earlier
+/// corrections for the items it omits (it never silently reverts to the AI's awards).
+#[tokio::test]
+async fn partial_second_dispute_keeps_earlier_corrections() {
+    use crate::services::mastery::RubricOverride;
+    let fx = fixture();
+    let r = round(&fx, &["written"]);
+    generate(&fx, &r, "gen-l1").await;
+    let q = practice::open(&fx.db, &fx.clock, &r).unwrap().current.unwrap().question_id;
+    let all_rubric = rubric_text(&fx, &q);
+    submit(&fx, &r, &q, &all_rubric, "l1-sub").await;
+    let a: String = fx.db.with(|c| Ok(c.query_row("SELECT id FROM question_attempt WHERE request_id = 'l1-sub'", [], |x| x.get(0))?)).unwrap();
+    let items: Vec<(String, f64)> = fx
+        .db
+        .with(|c| {
+            let mut st = c.prepare("SELECT id, points FROM rubric_item WHERE question_id = ?1 ORDER BY ordinal")?;
+            let v = st.query_map([&q], |x| Ok((x.get(0)?, x.get(1)?)))?.collect::<Result<Vec<_>, _>>()?;
+            Ok(v)
+        })
+        .unwrap();
+    assert!(items.len() >= 2, "need two rubric items");
+    let (i0, i1) = (items[0].0.clone(), items[1].0.clone());
+    practice::dispute(&fx.db, &fx.clock, &a, practice::DisputeInput { reason: "item 1 was not covered".into(), rubric_overrides: vec![RubricOverride { rubric_item_id: i0.clone(), points: 0.0 }] }).unwrap();
+    fx.clock.advance_s(60);
+    practice::dispute(&fx.db, &fx.clock, &a, practice::DisputeInput { reason: "item 2 neither".into(), rubric_overrides: vec![RubricOverride { rubric_item_id: i1.clone(), points: 0.0 }] }).unwrap();
+    let latest: String = fx
+        .db
+        .with(|c| Ok(c.query_row("SELECT rubric_overrides_json FROM grade_override WHERE attempt_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 1", [&a], |x| x.get(0))?))
+        .unwrap();
+    let ov: Vec<RubricOverride> = serde_json::from_str(&latest).unwrap();
+    let pts = |id: &str| ov.iter().find(|o| o.rubric_item_id == id).map(|o| o.points);
+    assert_eq!(pts(&i0), Some(0.0), "the first correction survives the second dispute");
+    assert_eq!(pts(&i1), Some(0.0));
+    let new_score: f64 = fx
+        .db
+        .with(|c| Ok(c.query_row("SELECT new_score FROM grade_override WHERE attempt_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 1", [&a], |x| x.get(0))?))
+        .unwrap();
+    let max_rest: f64 = items.iter().skip(2).map(|x| x.1).sum();
+    assert!(new_score <= max_rest + 1e-9, "score excludes both corrected items: {new_score} > {max_rest}");
+}

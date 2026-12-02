@@ -1285,7 +1285,25 @@ pub fn dispute(db: &Db, clock: &dyn Clock, attempt_id: &str, input: DisputeInput
             return Err(AppError::conflict("Only graded answers can be corrected."));
         }
         let rub = rubric(tx, &a.question.id)?;
+        // Previous effective award per item: the grader's award, overlaid by every earlier
+        // correction in order (review L1: an item omitted now keeps its earlier correction).
+        let res: String = tx.query_row("SELECT rubric_results_json FROM evaluation WHERE attempt_id = ?1", [attempt_id], |r| r.get(0))?;
+        let stored: Vec<StoredResult> = serde_json::from_str(&res).unwrap_or_default();
+        let mut effective: std::collections::HashMap<String, f64> =
+            rub.iter().map(|(id, _, pts, _)| (id.clone(), stored.iter().find(|s| &s.rubric_item_id == id).map(|s| s.awarded_points).unwrap_or(0.0).clamp(0.0, *pts))).collect();
+        {
+            let mut st = tx.prepare("SELECT rubric_overrides_json FROM grade_override WHERE attempt_id = ?1 ORDER BY created_at, id")?;
+            let earlier: Vec<String> = st.query_map([attempt_id], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            for j in earlier {
+                for o in serde_json::from_str::<Vec<mastery_svc::RubricOverride>>(&j).unwrap_or_default() {
+                    if let Some(v) = effective.get_mut(&o.rubric_item_id) {
+                        *v = o.points;
+                    }
+                }
+            }
+        }
         let mut total = 0.0;
+        let mut full: Vec<serde_json::Value> = Vec::new();
         for (id, _, pts, _) in &rub {
             let v = match input.rubric_overrides.iter().find(|o| &o.rubric_item_id == id) {
                 Some(o) => {
@@ -1294,13 +1312,10 @@ pub fn dispute(db: &Db, clock: &dyn Clock, attempt_id: &str, input: DisputeInput
                     }
                     o.points
                 }
-                None => {
-                    let res: String = tx.query_row("SELECT rubric_results_json FROM evaluation WHERE attempt_id = ?1", [attempt_id], |r| r.get(0))?;
-                    let stored: Vec<StoredResult> = serde_json::from_str(&res).unwrap_or_default();
-                    stored.iter().find(|s| &s.rubric_item_id == id).map(|s| s.awarded_points).unwrap_or(0.0).clamp(0.0, *pts)
-                }
+                None => effective.get(id).copied().unwrap_or(0.0),
             };
             total += v;
+            full.push(serde_json::json!({ "rubricItemId": id, "points": v }));
         }
         for o in &input.rubric_overrides {
             if !rub.iter().any(|r| r.0 == o.rubric_item_id) {
@@ -1312,7 +1327,9 @@ pub fn dispute(db: &Db, clock: &dyn Clock, attempt_id: &str, input: DisputeInput
             [attempt_id],
             |r| r.get(0),
         )?;
-        let overrides_json = serde_json::to_string(&input.rubric_overrides.iter().map(|o| serde_json::json!({ "rubricItemId": o.rubric_item_id, "points": o.points })).collect::<Vec<_>>())?;
+        // Store the full effective map so readers that take only the latest override
+        // (mastery) see every item's current value.
+        let overrides_json = serde_json::to_string(&full)?;
         tx.execute(
             "INSERT INTO grade_override(id, attempt_id, previous_score, new_score, rubric_overrides_json, reason, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![new_id(), attempt_id, previous, (total * 1000.0).round() / 1000.0, overrides_json, input.reason.trim(), clock.now_ms()],

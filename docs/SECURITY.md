@@ -133,3 +133,15 @@ readable startup error instead of a blank window if the app fails to load.
 - **Minimal data:** cached events keep times, status, transparency, own response and (unless privacy mode is on) the title. No descriptions, locations or attendees.
 - **No remote writes:** StudySpace never modifies Google data; disconnect revokes locally held tokens and optionally purges the local cache.
 - **Dev overrides** (`STUDYSPACE_GOOGLE_*`) are compiled in but only honoured when `cfg!(debug_assertions)`.
+
+## 11. Independent review fixes (2026-12-02)
+
+An independent review of the security-relevant modules found no critical issues; the following were fixed (details and tests: docs/progress/review-fixes.md).
+
+- **No renderer file paths (L3).** Commands no longer accept filesystem paths from the renderer. Native open/save dialogs run from Rust (`file_pick_open`, `file_pick_save`) and OS drag-and-drop paths are captured from the window event in Rust; both issue opaque, single-use, purpose-bound tokens that expire after 15 minutes (`platform/file_grants.rs`). Import, backup export/inspect and all exports (Markdown, ICS, CSV) take a token; save tokens enforce the file extension. The renderer capability no longer includes `dialog:allow-open`/`dialog:allow-save`. A compromised renderer can only touch files the user explicitly picked or dropped, for that purpose.
+- **Auth error classification (M6).** HTTP 401/403/429 decide the error class before any body error code, so an expired token always triggers one refresh-and-retry and, if that fails, `needs_reauth` — never repeated retries with a dead token.
+- **Rotated tokens (M7).** After a successful refresh the rotated token set replaces the in-memory copy even if the keychain write fails (the old refresh token is invalid server-side); the write is retried on the next access and the connection shows a status note meanwhile. `install_tokens` takes the cache lock before writing the vault; Google `disconnect` holds the token lock while revoking and deleting.
+- **Loopback listeners.** A request with the wrong `state` (or malformed) gets 400 and is ignored; the sign-in keeps waiting for the genuine redirect, so a local process can no longer abort a sign-in.
+- **Rich-text sanitizer.** Self-closing and unclosed dangerous elements now remove only themselves (no silent data loss); `http:` links (not openable under the https/mailto opener scope) render as plain text with the URL visible. No XSS bypass was found; all prior vectors still pass.
+- **Restore safety (L4/L5).** A restore journal makes a crash mid-swap recoverable at the next launch (rollback to the pre-restore copy, or finish cleanup); backup verification rejects duplicate entries and compares manifest path sets.
+

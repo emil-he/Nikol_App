@@ -25,8 +25,8 @@ describe("calendarStatusLine", () => {
   });
   it("reports age, staleness, offline and reauth honestly", () => {
     expect(calendarStatusLine({ ...base, lastSuccessAt: now - 4 * 60_000 }, now)).toEqual({ text: "Synced 4 min ago", tone: "ok" });
-    expect(calendarStatusLine({ ...base, lastSuccessAt: now - 3 * 3_600_000, stale: true }, now)).toEqual({ text: "Last synced 3 h ago", tone: "warn" });
-    expect(calendarStatusLine({ ...base, offline: true, state: "error", lastSuccessAt: now }, now).text).toBe("Offline — showing cached");
+    expect(calendarStatusLine({ ...base, lastSuccessAt: now - 3 * 3_600_000, stale: true }, now)).toEqual({ text: "Synced 3 h ago", tone: "warn" });
+    expect(calendarStatusLine({ ...base, offline: true, state: "error", lastSuccessAt: now }, now).text).toBe("Offline · cached");
     expect(calendarStatusLine({ ...base, state: "needs_reauth" }, now).tone).toBe("warn");
   });
 });

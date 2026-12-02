@@ -21,7 +21,8 @@ Branch: `worktree-agent-aa7951854dee5dec4` (from main @ 27238cc). Spec §11, §1
 
 ## Verified vs mocked vs pending
 
-- **Verified by automated tests (fake Google server):** everything in the table marked "tested". `cargo test`: 109 passed (≈28 new, calendar + busy + oauth + loopback). `npx vitest run`: 16 passed. `npx tsc --noEmit` clean.
+- **Verified by automated tests (fake Google server):** everything in the table marked "tested". `cargo test`: 109 passed (21 new: 13 calendar sync, 3 busy, 3 oauth, 2 loopback). `npx vitest run`: 16 passed (2 new). `npx tsc --noEmit` clean.
+- **Verified in the running app (Windows, fake Google server):** save client ID → Connect → browser → loopback callback → token exchange → keychain (Windows Credential Manager) → sync → busy block in the planner grid, offline/stale banners, disconnect dialog; light and dark.
 - **Mocked:** Google itself. The visual review used a local fake OAuth/API server (dev-only script, synthetic events) via `STUDYSPACE_GOOGLE_AUTH_BASE`/`_API_BASE` in a debug build.
 - **Pending live (needs owner's Google Cloud Desktop client):** real consent screen, real payload shapes, behaviour of `timeMin`/`timeMax` on the initial full sync followed by `syncToken` (docs are silent; Google's sample does this), Testing-mode expiry after 7 days, Keychain on macOS.
 
@@ -41,6 +42,10 @@ Branch: `worktree-agent-aa7951854dee5dec4` (from main @ 27238cc). Spec §11, §1
 - `mod.rs`: services (`calendar_sync`), commands (`calendar`), domain (`busy`), platform (`calendar_runtime`, `keychain`, `oauth_loopback`), providers (`google`).
 - Frontend: `ConnectionsOnboarding.tsx` (Google item → `<GoogleCalendarCard compact={!fullCalendar} />`, new `fullCalendar` prop), `ConnectionsSection.tsx` (`<ConnectionsOnboarding fullCalendar />`), `StatusFooter.tsx` (`<CalendarStatusRow />`), `AppShell.tsx` (`<CalendarFocusSync />`), `PlannerPage.tsx` (`<CalendarStaleBanner />`).
 - `platform/keychain.rs` adds a `SecretStore` trait; if Phase 5 added its own vault helper, consider unifying.
+
+## Screenshots (scratchpad)
+
+`p4-setup.png`, `p4-setup-steps.png`, `p4-configured.png`, `p4-connected.png`, `p4-dark-connected.png`, `p4-dark-disconnect.png`, `p4-dark-offline.png`, `p4-dark-planner-stale.png`, `p4-planner-busy.png`.
 
 ## Known issues
 

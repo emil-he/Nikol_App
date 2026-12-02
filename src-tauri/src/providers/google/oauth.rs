@@ -123,7 +123,10 @@ async fn post_form(http: &reqwest::Client, url: &str, form: &[(&str, &str)]) -> 
         .form(form)
         .send()
         .await
-        .map_err(|e| AppError::new(ErrorCode::Offline, format!("Could not reach Google: {}", e.without_url())))?;
+        .map_err(|e| {
+            tracing::debug!("google oauth request failed: {}", e.without_url());
+            AppError::new(ErrorCode::Offline, "Could not reach Google. Check your internet connection.")
+        })?;
     let status = resp.status().as_u16();
     Ok((status, resp.text().await.unwrap_or_default()))
 }

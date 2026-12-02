@@ -78,10 +78,10 @@ export function calendarStatusLine(s: CalendarStatus | undefined, now: number): 
   if (!s || s.state === "not_configured" || s.state === "not_connected") return { text: "Not connected", tone: "off" };
   if (s.state === "needs_reauth") return { text: "Needs sign-in", tone: "warn" };
   if (s.syncing && !s.lastSuccessAt) return { text: "Syncing…", tone: "off" };
-  if (s.offline) return { text: "Offline — showing cached", tone: "warn" };
+  if (s.offline) return { text: "Offline · cached", tone: "warn" };
   if (s.state === "error") return { text: "Sync problem", tone: "warn" };
   if (!s.lastSuccessAt) return { text: "Not synced yet", tone: "off" };
   const min = Math.max(0, Math.round((now - s.lastSuccessAt) / 60_000));
   const ago = min < 1 ? "just now" : min < 60 ? `${min} min ago` : `${Math.round(min / 60)} h ago`;
-  return { text: s.stale ? `Last synced ${ago}` : `Synced ${ago}`, tone: s.stale ? "warn" : "ok" };
+  return { text: `Synced ${ago}`, tone: s.stale ? "warn" : "ok" };
 }

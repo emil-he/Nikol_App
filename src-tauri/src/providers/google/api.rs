@@ -120,7 +120,10 @@ async fn get_json<T: for<'de> Deserialize<'de>>(http: &reqwest::Client, url: url
         .bearer_auth(token)
         .send()
         .await
-        .map_err(|e| ApiError::Other(AppError::new(ErrorCode::Offline, format!("Could not reach Google Calendar: {}", e.without_url()))))?;
+        .map_err(|e| {
+            tracing::debug!("google calendar request failed: {}", e.without_url());
+            ApiError::Other(AppError::new(ErrorCode::Offline, "Could not reach Google Calendar. Check your internet connection; cached busy times are still used."))
+        })?;
     let status = resp.status().as_u16();
     if (200..300).contains(&status) {
         return resp.json::<T>().await.map_err(|_| ApiError::Other(AppError::new(ErrorCode::ProviderError, "Unexpected response from Google Calendar.")));

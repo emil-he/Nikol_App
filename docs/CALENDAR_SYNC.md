@@ -83,4 +83,5 @@ The client ID/secret are stored in the OS keychain (`com.studyspace.desktop` / `
 | Token refresh, 401 retry, `needs_reauth`, Testing-mode message | Verified with the fake server |
 | PKCE S256 + 127.0.0.1 loopback + scope check | Verified end-to-end against the fake token endpoint |
 | Real Google consent, real event shapes, initial-window `timeMin`/`timeMax` + `syncToken` behaviour | **Pending live test** (needs owner credentials) |
-| Keychain storage on macOS/Windows | Code path shared with the OS vault crate; unit tests use an in-memory store. Pending live check |
+| Keychain storage | **Windows: verified** (debug build stored and read the client ID and tokens in Credential Manager during the visual test; entries removed afterwards). macOS Keychain: pending a real Mac |
+| App flow end-to-end (save client ID → Connect → browser → loopback → token → sync → busy blocks in planner → offline/stale banners → disconnect dialog) | **Verified in the running Windows app against the local fake Google server** |

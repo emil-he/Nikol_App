@@ -1,3 +1,4 @@
+import { fmtTimeRange } from "@/lib/dates";
 import * as React from "react";
 import { ArrowRight, CalendarDays, CircleCheck, CircleDotDashed, ClipboardList, Flag, Lock, Minus, Moon, Play, SkipForward, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -16,12 +17,9 @@ type Item =
 
 const WEEKDAY_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-/** "9:00 – 11:00 a.m." via Intl.formatRange (falls back to two times). */
+/** "9:00 – 11:00 a.m." — app-wide locale-aware range (lib/dates). */
 export function timeRange(start: number, end: number, tz: string) {
-  const f = new Intl.DateTimeFormat(undefined, { timeZone: tz, hour: "numeric", minute: "2-digit" }) as Intl.DateTimeFormat & {
-    formatRange?: (a: Date, b: Date) => string;
-  };
-  return f.formatRange ? f.formatRange(new Date(start), new Date(end)) : `${formatTime(start, tz)}–${formatTime(end, tz)}`;
+  return fmtTimeRange(start, end, tz);
 }
 
 /** Compact "11–12:30" style range (minutes only when non-zero) for narrow calendar blocks. */

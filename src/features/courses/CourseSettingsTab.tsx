@@ -1,3 +1,4 @@
+import { RemoveExampleCourse } from "./ExampleCourse";
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -43,7 +44,8 @@ export function CourseSettingsTab({ course }: { course: Course }) {
       <div id="assessments">
         <AssessmentsSection course={course} />
       </div>
-      <Card>
+      {course.isExample && <RemoveExampleCourse />}
+      <Card hidden={course.isExample}>
         <CardHeader title="Archive or delete" />
         <div className="flex flex-col gap-4 p-5">
           <div className="flex items-start justify-between gap-6">

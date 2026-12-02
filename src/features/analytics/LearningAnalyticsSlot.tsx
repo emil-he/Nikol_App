@@ -1,8 +1,6 @@
-/**
- * PHASE 8 SLOT — learning analytics (first vs latest independent accuracy,
- * tested-topic coverage, mastery distribution, revision backlog) render here.
- * Until practice data exists this renders nothing: no placeholder numbers.
- */
+import { LearningSection } from "./LearningSection";
+
+/** Learning analytics on the global Analytics page (all active courses; the example course is excluded). */
 export function LearningAnalyticsSlot() {
-  return null;
+  return <LearningSection courseId={null} />;
 }

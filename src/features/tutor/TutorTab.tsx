@@ -1,3 +1,4 @@
+import { fmtTime } from "@/lib/dates";
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -36,7 +37,7 @@ export interface TutorTabProps {
 }
 
 function timeLabel(ms: number) {
-  return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(ms));
+  return fmtTime(ms);
 }
 
 function AssistantBody({ m, courseId }: { m: Message; courseId: string }) {

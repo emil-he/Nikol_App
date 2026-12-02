@@ -16,6 +16,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (3, include_str!("../../migrations/0003_documents_ai.sql")),
     (4, include_str!("../../migrations/0004_calendar.sql")),
     (5, include_str!("../../migrations/0005_practice.sql")),
+    (6, include_str!("../../migrations/0006_adaptive.sql")),
 ];
 
 pub fn latest_schema_version() -> i64 {

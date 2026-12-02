@@ -9,7 +9,8 @@ import { Banner, CourseChip, InlineNote, ProvenanceChip } from "@/components/ui/
 import { SectionLabel } from "@/components/ui/misc";
 import { toast } from "@/components/ui/toast";
 import { isIpcError } from "@/lib/ipc/client";
-import { formatDate, formatDuration, formatTime } from "@/lib/format";
+import { formatDate, formatDuration, formatTime, localDateKey, plural } from "@/lib/format";
+import { fmtDateKey } from "@/lib/dates";
 import { plannerApi, planKeys, type BlockView, type Diagnostics, type DiffEntry, type PlanPreview, type UnscheduledReason } from "@/lib/ipc/planner";
 import type { ColorKey } from "@/lib/ipc/types";
 import { DateTimeInput, errMsg, useInvalidatePlanning } from "./shared";
@@ -137,7 +138,26 @@ export function BlockInspector({ block, tz, now, error, onClose }: { block: Bloc
 
 // ------------------------------------------------------------------ preview / diff
 
-function DiffRow({ e, tz, onFocusTime }: { e: DiffEntry; tz: string; onFocusTime?: (ms: number) => void }) {
+/** Group diff entries by local day (design review #8, P2-7); the most common reason is stated once. */
+export function groupDiffByDay(entries: DiffEntry[], tz: string): { key: string; label: string; entries: DiffEntry[]; seconds: number; commonReason: string | null }[] {
+  const groups = new Map<string, DiffEntry[]>();
+  for (const e of entries) {
+    const at = e.newStart ?? e.oldStart;
+    const key = at === null ? "unscheduled" : localDateKey(at, tz);
+    groups.set(key, [...(groups.get(key) ?? []), e]);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, es]) => {
+      const counts = new Map<string, number>();
+      for (const e of es) counts.set(e.reason, (counts.get(e.reason) ?? 0) + 1);
+      const [top, n] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
+      const seconds = es.reduce((s, e) => s + ((e.newEnd ?? e.oldEnd ?? 0) - (e.newStart ?? e.oldStart ?? 0)) / 1000, 0);
+      return { key, label: key === "unscheduled" ? "Other" : fmtDateKey(key), entries: es, seconds, commonReason: es.length > 1 && n > 1 ? top : null };
+    });
+}
+
+function DiffRow({ e, tz, onFocusTime, hideReason }: { e: DiffEntry; tz: string; onFocusTime?: (ms: number) => void; hideReason?: boolean }) {
   const icon = e.kind === "added" ? <Plus className="size-3.5 text-success-fg" aria-hidden /> : e.kind === "removed" ? <Minus className="size-3.5 text-danger-fg" aria-hidden /> : <ArrowRight className="size-3.5 text-accent-text" aria-hidden />;
   const label = e.kind === "added" ? "Added" : e.kind === "removed" ? "Removed" : "Moved";
   const at = e.newStart ?? e.oldStart;
@@ -160,7 +180,7 @@ function DiffRow({ e, tz, onFocusTime }: { e: DiffEntry; tz: string; onFocusTime
           {e.kind === "moved" && " → "}
           {e.newStart !== null && e.newEnd !== null && <span>{range(e.newStart, e.newEnd, tz)}</span>}
         </p>
-        <p className="text-caption font-normal text-fg-tertiary">{e.reason}</p>
+        {!hideReason && <p className="text-caption font-normal text-fg-tertiary">{e.reason}</p>}
       </div>
       </button>
     </li>
@@ -315,11 +335,21 @@ export function PreviewInspector({
         {nothing ? (
           <p className="text-body text-fg-secondary">Your current plan already fits. No blocks need to change.</p>
         ) : (
-          <ul className="divide-y divide-line-subtle" aria-label="Proposed changes">
-            {changes.map((e, i) => (
-              <DiffRow key={`${e.taskId}-${i}`} e={e} tz={tz} onFocusTime={onFocusTime} />
+          <div className="flex flex-col gap-3" aria-label="Proposed changes">
+            {groupDiffByDay(changes, tz).map((g) => (
+              <section key={g.key} aria-label={g.label}>
+                <h3 className="sticky top-0 z-10 bg-surface py-1 text-caption font-semibold text-fg-secondary">
+                  {g.label} <span className="font-normal tabular-nums text-fg-tertiary">· {plural(g.entries.length, "block")} · {formatDuration(g.seconds)}</span>
+                </h3>
+                {g.commonReason && <p className="text-caption font-normal text-fg-tertiary">{g.commonReason}</p>}
+                <ul className="divide-y divide-line-subtle">
+                  {g.entries.map((e, i) => (
+                    <DiffRow key={`${e.taskId}-${i}`} e={e} tz={tz} onFocusTime={onFocusTime} hideReason={e.reason === g.commonReason} />
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
         )}
         <DiagnosticsList d={preview.diagnostics} tz={tz} />
         <p className="text-caption font-normal text-fg-tertiary">

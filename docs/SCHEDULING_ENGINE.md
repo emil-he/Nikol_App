@@ -195,3 +195,56 @@ These refine the design above; where they conflict, this section is authoritativ
 | Validator | Runs on every result; any violation (overlap, outside windows, past, after deadline, before a prerequisite, cap exceeded) rejects the plan with an internal error. Never persisted. | §7. |
 | Debounce | Renderer-side: planner status polls every 15 s; automatic replans (only with `autoReplan`) wait 2 s after the last revision change. | §9. |
 | DST in the UI | `src/features/planner/zoned.ts` mirrors `domain/time.rs`: nonexistent local times resolve to the first valid instant after the gap; ambiguous ones to the earlier instant (tested). | Same answers in Rust and TypeScript. |
+
+## 12. Adaptive inputs (Phase 8, 2026-12-02)
+
+The feedback loop of spec §1 (graded attempts → revision queue → feasible schedule → timed work → progress → revised schedule) is closed with three mechanisms. All of them are deterministic for a given database state and `now`.
+
+### 12.1 Revision workload → review tasks (`services/revision_tasks.rs`)
+
+**Decision.** Open revision items become system-managed `study_task` rows (`task_type = 'review'`, `origin = 'revision'`), not virtual scheduler inputs. This means blocks always have a real `task_id`, the timer can attribute time to them, and completing them frees time exactly like any other task.
+
+| Rule | Detail |
+|---|---|
+| Eligibility | `state = 'open'`, or `snoozed` with `snoozed_until <= now`; course not archived; `due_at <= horizon_end` or undated (manual flags). |
+| Grouping | One task per (course, *bucket*). The bucket is the local due day of `max(due_at, now)` (overdue items join today), or `undated`. |
+| Estimate | `revision::MINUTES_PER_ITEM` (10 min) × items; splittable. |
+| Earliest start | Start of the due day when it is in the future (spacing is respected), else none. |
+| Deadline | Due day + 3 days (`REVIEW_WINDOW_DAYS`), clamped to the course's next upcoming assessment if that falls earlier (spec §8 "clamp to assessment date"). |
+| Coverage | `revision_task_item(task_id, revision_item_id, item_due_at, bucket)` (migration 0006). An item occurrence counts as covered while any non-cancelled task maps it at the same `due_at`. A completed task keeps covering it, so the item is re-tasked only after its due time changes (a retest reschedules it). |
+| Shrinking | Items that are resolved, snoozed into the future, rescheduled, or whose course was archived are removed from tasks that have **not started** (`backlog/ready/scheduled` and `remaining = estimate`). An emptied task is `cancelled`. Started, partial or completed tasks are never edited. |
+| When | `revision_tasks::sync` runs inside the `planner::preview` transaction, before inputs are read. `planner_status.pendingRevisionItems` counts uncovered eligible items. When a plan is applied and items come due, status reports "N revision items came due" as the out-of-date reason. |
+| Never | Doing review work never resolves revision items or changes mastery. Mastery still comes only from demonstrated answers (spec §8). |
+
+Priority inputs use the existing mapping (§5). R comes from the linked `revision_item_id`, which is the earliest item in the group. K comes from topic mastery when the group shares one topic, otherwise from the chapter, otherwise neutral.
+
+### 12.2 Suggested study tasks for assessments (`services/study_suggestions.rs`)
+
+These close the gap where assessments existed but nothing was schedulable. Suggestions are computed on demand and never stored. The user reviews, edits and confirms them before any `study_task` is created (spec §4, §10.2).
+
+| Source | Suggestion | Default estimate (tunable constants) |
+|---|---|---|
+| In-scope chapter not marked read | `Ch N Name — read` (`reading`) | 45 min unread, 20 min in progress |
+| In-scope chapter with confirmed in-scope topics that are `not_tested` / `relearn` / `redo` | `Ch N Name — active recall (k topics)`, or the next incomplete round's title if one exists (`active_recall`); depends on the same chapter's reading task when both are added | Per topic: `expected_minutes`, else 15 (not tested) / 20 (relearn) / 12 (redo); × difficulty factor 0.8 / 0.9 / 1.0 / 1.2 / 1.4 (difficulty 1…5); rounded up to 5 min |
+| Final review | Not suggested: `assessments.rs` already maintains one system `final_review` task | — |
+| Revision items | Not suggested: §12.1 handles them automatically | — |
+
+- **Titles.** Specific (chapter number, name, activity or round). The course code isn't repeated in the title, because every surface already shows it as a chip or code column.
+- **Scope.** `scope_all` means every chapter and confirmed topic of the course. Otherwise scope is `assessment_chapter` ∪ the chapters of `assessment_topic`.
+- **Idempotency.** A suggestion is skipped while a non-cancelled task with the same course, chapter and type exists for that assessment, or with no assessment link. Confirm is atomic, checks course integrity for every link, re-checks duplicates, and is keyed by request id (`request_journal`), so a double click creates nothing twice.
+- **Origin.** Confirmed suggestions use `origin = 'system'`, so archiving the assessment cancels their unfinished work. AI proposals for assignments (`provider.propose_tasks`, validated by `validate_tasks`, Demo-labelled under the mock provider) use `origin = 'ai'`.
+
+These estimates are starting points, not predictions. The UI says so, and the user edits them before adding.
+
+### 12.3 Mastery → K
+
+`planner::mean_k` maps topic status to knowledge deficit: relearn 1.0, redo 0.75, not tested 0.6, mastered-revisit 0.35, mastered 0.1. It averages over the task's topic, else its chapter, else the assessment scope; with none of these, K is neutral (0.5, disclosed in assumptions). Phase 8 verified this is wired and needs no change. A mastery change bumps the planning revision ("mastery changed").
+
+### 12.4 Completion frees time; history is preserved
+
+- Completing a block subtracts its elapsed duration from the task's `remaining_s`. Tasks with `remaining_s = 0` are not eligible.
+- A completed review task keeps covering its revision occurrence (§12.1), so it is not re-created.
+- The timer can only *propose* remaining-estimate updates on stop (Phase 2). It never completes tasks.
+- Completed blocks and all `plan_version` rows are retained across replans.
+
+The integration test `services::adaptive_loop_tests::weak_topic_creates_review_work_that_is_planned_and_freed_on_completion` covers the whole loop end to end.

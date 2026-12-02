@@ -556,6 +556,8 @@ pub fn course_delete_permanently(db: &Db, id: &str, confirm_code: &str) -> AppRe
         }
         // Delete children before parents (no ON DELETE CASCADE by design).
         for sql in [
+            "DELETE FROM revision_task_item WHERE task_id IN (SELECT id FROM study_task WHERE course_id = ?1)
+                OR revision_item_id IN (SELECT id FROM revision_item WHERE course_id = ?1)",
             "DELETE FROM chunk_fts WHERE course_id = ?1",
             "DELETE FROM message WHERE course_id = ?1",
             "DELETE FROM conversation WHERE course_id = ?1",

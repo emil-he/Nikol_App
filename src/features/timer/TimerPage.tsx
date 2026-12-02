@@ -1,3 +1,4 @@
+import { periodLabel } from "@/lib/dates";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
@@ -423,7 +424,7 @@ export function TimerPage() {
             <Button size="icon-sm" variant="ghost" aria-label="Previous period" onClick={() => setAnchor(shiftAnchor(anchor, kind, -1))}>
               <ChevronLeft />
             </Button>
-            <span className="min-w-40 text-center text-callout font-medium tabular-nums text-fg">{history.data?.range.label ?? " "}</span>
+            <span className="min-w-40 text-center text-callout font-medium tabular-nums text-fg">{history.data?.range ? periodLabel(history.data.range) : " "}</span>
             <Button size="icon-sm" variant="ghost" aria-label="Next period" onClick={() => setAnchor(shiftAnchor(anchor, kind, 1))}>
               <ChevronRight />
             </Button>
@@ -474,7 +475,7 @@ export function TimerPage() {
         )}
         {analytics.data && analytics.data.totalS > 0 && (
           <div className="mt-6">
-            <CourseShareBar data={analytics.data} title={`Hours by course · ${history.data?.range.label ?? ""}`} />
+            <CourseShareBar data={analytics.data} title={`Hours by course · ${history.data?.range ? periodLabel(history.data.range) : ""}`} />
           </div>
         )}
       </section>

@@ -251,6 +251,10 @@ export interface PlannerStatus {
   autoReplan: boolean;
   eligibleTasks: number;
   missedBlocks: number;
+  /** Open revision items that the next preview turns into review tasks (Phase 8). */
+  pendingRevisionItems: number;
+  /** Suggested study tasks for upcoming assessments awaiting review (Phase 8). */
+  suggestionCount: number;
   appliedDiagnostics: Diagnostics | null;
 }
 export type BlockState = "planned" | "in_progress" | "completed" | "skipped" | "missed";

@@ -1,3 +1,5 @@
+import { Info } from "lucide-react";
+import { periodLabel } from "@/lib/dates";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChartNoAxesColumn, ChevronLeft, ChevronRight } from "lucide-react";
@@ -7,7 +9,6 @@ import { useTimezone } from "@/app/appStore";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select } from "@/components/ui/field";
 import { Card, CardHeader, EmptyState, ErrorState, Segmented, Skeleton } from "@/components/ui/misc";
-import { InlineNote } from "@/components/ui/status";
 import { cn } from "@/lib/cn";
 import { api } from "@/lib/ipc/api";
 import { qk } from "@/lib/query";
@@ -18,7 +19,7 @@ import { todayIn } from "@/lib/zoned";
 import { BucketBars, CourseShareBar, DailyChart } from "./charts";
 import { LearningAnalyticsSlot } from "./LearningAnalyticsSlot";
 
-function Stat({ label, value, sub, muted }: { label: string; value: string; sub?: string; muted?: boolean }) {
+export function Stat({ label, value, sub, muted }: { label: string; value: string; sub?: string; muted?: boolean }) {
   return (
     <div className="rounded-lg border border-line bg-surface px-4 py-3">
       <p className="text-caption text-fg-secondary">{label}</p>
@@ -28,7 +29,7 @@ function Stat({ label, value, sub, muted }: { label: string; value: string; sub?
   );
 }
 
-function PlannedVsActualCard({ data }: { data: TimeAnalytics }) {
+export function PlannedVsActualCard({ data }: { data: TimeAnalytics }) {
   const p = data.plannedVsActual;
   return (
     <Card>
@@ -104,7 +105,7 @@ export function AnalyticsPage() {
             <Button size="icon-sm" variant="ghost" aria-label="Previous period" onClick={() => setAnchor(shiftAnchor(anchor, kind, -1))}>
               <ChevronLeft />
             </Button>
-            <span className="min-w-44 text-center text-callout font-medium tabular-nums text-fg">{d?.range.label ?? " "}</span>
+            <span className="min-w-44 text-center text-callout font-medium tabular-nums text-fg">{d?.range ? periodLabel(d.range) : " "}</span>
             <Button size="icon-sm" variant="ghost" aria-label="Next period" onClick={() => setAnchor(shiftAnchor(anchor, kind, 1))}>
               <ChevronRight />
             </Button>
@@ -207,7 +208,10 @@ export function AnalyticsPage() {
               </Card>
             </div>
             <PlannedVsActualCard data={d} />
-            <InlineNote tone="info">Times use local days in {d.range.timezone}. Pauses and uncertain time you didn't include are not counted.</InlineNote>
+            <p className="flex items-center gap-1.5 text-caption font-normal text-fg-tertiary">
+              <Info className="size-3 shrink-0" aria-hidden />
+              Times use local days in {d.range.timezone}. Pauses and uncertain time you didn't include are not counted.
+            </p>
           </div>
         )}
         <div className="mt-6">

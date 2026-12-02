@@ -4,7 +4,7 @@ import { Table2, ChartNoAxesColumn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/misc";
 import { cn } from "@/lib/cn";
-import { formatDuration, formatDurationShort } from "@/lib/format";
+import { formatDuration } from "@/lib/format";
 import type { Bucket, TimeAnalytics } from "@/lib/ipc/analytics";
 import type { ColorKey } from "@/lib/ipc/types";
 
@@ -132,7 +132,7 @@ export function BucketBars({ rows, caption, keyLabel, colorFor }: { rows: Bucket
                   <span data-course={c ?? undefined} className={cn("block h-full rounded-pill", c ? "bg-course" : "bg-meter-reading")} style={{ width: `${(r.seconds / max) * 100}%` }} />
                 </span>
                 <span className="text-right text-callout tabular-nums text-fg">
-                  {formatDurationShort(r.seconds)} <span className="text-caption font-normal text-fg-tertiary">{r.percent}%</span>
+                  {formatDuration(r.seconds)} <span className="text-caption font-normal text-fg-tertiary">{r.percent}%</span>
                 </span>
               </li>
             );
@@ -187,7 +187,7 @@ function dayLabel(date: string, many: boolean) {
 }
 
 /** Daily hours stacked by course, with planned time as an outlined bar. */
-export function DailyChart({ data }: { data: TimeAnalytics }) {
+export function DailyChart({ data, title = "Study time by day", summary }: { data: TimeAnalytics; title?: string; summary?: React.ReactNode }) {
   const colors = useTokenColors(CHART_TOKENS);
   const dark = useIsDark();
   const [table, setTable] = React.useState(false);
@@ -201,8 +201,9 @@ export function DailyChart({ data }: { data: TimeAnalytics }) {
   const hasPlan = data.plannedVsActual.hasPlan;
   return (
     <Card>
-      <CardHeader title="Study time by day" actions={<ViewToggle table={table} onChange={setTable} label="Study time by day" />} />
+      <CardHeader title={title} actions={<ViewToggle table={table} onChange={setTable} label={title} />} />
       <div className="p-5">
+        {summary}
         {table ? (
           <table className="w-full text-callout">
             <caption className="sr-only">Study time by day</caption>
@@ -245,7 +246,7 @@ export function DailyChart({ data }: { data: TimeAnalytics }) {
                 </defs>
                 <CartesianGrid vertical={false} stroke={colors["planner-gridline"]} />
                 <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: colors["border-default"] }} tick={{ fill: colors["text-tertiary"], fontSize: 11 }} interval={many ? 1 : 0} />
-                <YAxis tickLine={false} axisLine={false} tick={{ fill: colors["text-tertiary"], fontSize: 11 }} allowDecimals={false} unit=" h" width={44} />
+                <YAxis tickLine={false} axisLine={false} tick={{ fill: colors["text-tertiary"], fontSize: 11 }} allowDecimals={false} unit=" h" width={44} domain={[0, (max: number) => Math.max(1, Math.ceil(max + 0.5))]} />
                 <RTooltip
                   cursor={{ fill: colors["planner-gridline"] }}
                   contentStyle={{ background: colors["bg-raised"], border: `1px solid ${colors["border-default"]}`, borderRadius: 8, fontSize: 12, color: colors["text-primary"] }}

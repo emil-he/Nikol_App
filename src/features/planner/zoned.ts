@@ -117,24 +117,5 @@ export function dayStart(key: string, tz: string): number {
   return zonedToUtc(key, 0, tz);
 }
 
-export function formatKeyShort(key: string): string {
-  const [y, m, d] = parseKey(key);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return new Intl.DateTimeFormat(undefined, { timeZone: "UTC", weekday: "short", day: "numeric" }).format(dt);
-}
-
-export function formatKeyLong(key: string): string {
-  const [y, m, d] = parseKey(key);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return new Intl.DateTimeFormat(undefined, { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(dt);
-}
-
-export function formatRange(a: string, b: string): string {
-  const [ya, ma, da] = parseKey(a);
-  const [yb, mb, db] = parseKey(b);
-  const f = new Intl.DateTimeFormat(undefined, { timeZone: "UTC", day: "numeric", month: "short" });
-  const fy = new Intl.DateTimeFormat(undefined, { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
-  const A = new Date(Date.UTC(ya, ma - 1, da));
-  const B = new Date(Date.UTC(yb, mb - 1, db));
-  return ya === yb ? `${f.format(A)} – ${fy.format(B)}` : `${fy.format(A)} – ${fy.format(B)}`;
-}
+// Date labels come from the app-wide locale-aware module (Phase 8 consistency pass).
+export { fmtWeekdayDayKey as formatKeyShort, fmtLongDateKey as formatKeyLong, fmtDateKeyRange as formatRange } from "@/lib/dates";

@@ -98,6 +98,10 @@ pub struct PlannerStatus {
     pub auto_replan: bool,
     pub eligible_tasks: i64,
     pub missed_blocks: i64,
+    /// Open revision items not yet turned into review tasks (they are added on the next preview).
+    pub pending_revision_items: i64,
+    /// Upcoming-assessment study tasks suggested and awaiting the user's review.
+    pub suggestion_count: i64,
     /// Diagnostics from the applied plan (shortfalls/unscheduled stay visible after apply).
     pub applied_diagnostics: Option<Diagnostics>,
 }
@@ -267,7 +271,7 @@ pub(crate) fn load_events(c: &Connection, from: i64, to: i64, default_tz: Tz) ->
     Ok(busy_from_events(&rows, default_tz).into_iter().filter(|(b, _, _)| b.end > from && b.start < to).collect())
 }
 
-fn load_rules(c: &Connection) -> AppResult<(Vec<RuleIn>, Vec<ExceptionIn>)> {
+pub(crate) fn load_rules(c: &Connection) -> AppResult<(Vec<RuleIn>, Vec<ExceptionIn>)> {
     let mut st = c.prepare(
         "SELECT kind, label, weekdays, start_minute, end_minute, timezone, valid_from, valid_until FROM availability_rule WHERE archived_at IS NULL ORDER BY id",
     )?;
@@ -594,6 +598,8 @@ pub fn preview(db: &Db, clock: &dyn Clock, trigger: &str) -> AppResult<PlanPrevi
     db.tx(|tx| {
         tx.execute("UPDATE schedule_block SET state = 'missed', updated_at = ?1 WHERE state = 'planned' AND end_at <= ?1", [now])?;
         tx.execute("UPDATE plan_version SET status = 'discarded' WHERE status = 'preview'", [])?;
+        // Phase 8: open revision items become review tasks before inputs are read.
+        crate::services::revision_tasks::sync(tx, now)?;
         let loaded = load_input(tx, now)?;
         let result = scheduler::plan(&loaded.input).map_err(map_plan_err)?;
         let old = current_replannable(tx, now)?;
@@ -838,12 +844,17 @@ pub fn status(db: &Db, now: i64) -> AppResult<PlannerStatus> {
             Some((_, rev, _, _)) => current > *rev || missed > 0,
             None => eligible > 0,
         };
+        let pending_revision_items = crate::services::revision_tasks::pending_count(c, now)?;
+        let suggestion_count = crate::services::study_suggestions::count_all(c, now)?;
+        let out_of_date = out_of_date || (applied.is_some() && pending_revision_items > 0);
         let reason = if !out_of_date {
             None
         } else if applied.is_none() {
             Some("No plan yet".to_string())
         } else if missed > 0 && applied.as_ref().map(|a| current == a.1).unwrap_or(false) {
             Some("Some planned sessions were missed".to_string())
+        } else if applied.as_ref().map(|a| current == a.1).unwrap_or(false) && pending_revision_items > 0 {
+            Some(format!("{pending_revision_items} revision item{} came due", if pending_revision_items == 1 { "" } else { "s" }))
         } else {
             planning_revision::last_reason(c)?
         };
@@ -858,6 +869,8 @@ pub fn status(db: &Db, now: i64) -> AppResult<PlannerStatus> {
             auto_replan: prefs.schedule.auto_replan,
             eligible_tasks: eligible,
             missed_blocks: missed,
+            pending_revision_items,
+            suggestion_count,
             applied_diagnostics: applied.and_then(|a| serde_json::from_str(&a.3).ok()),
         })
     })

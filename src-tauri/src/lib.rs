@@ -47,6 +47,11 @@ pub fn run() {
             };
             let paths = AppPaths::new(data_dir);
             paths.ensure()?;
+            // A restore interrupted by a crash is rolled back (or finished) before the
+            // database is opened (review L4).
+            if let Err(e) = services::backup::recover_interrupted_restore(&paths) {
+                tracing::error!("could not recover an interrupted restore: {}", e.message);
+            }
             let db = Db::open(&paths.db_path, Some(&paths.backups_dir)).map_err(|e| e.message.clone())?;
             tracing::info!("data directory: {}", paths.data_dir.display());
             let db = Arc::new(db);

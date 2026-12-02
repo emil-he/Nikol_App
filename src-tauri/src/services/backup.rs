@@ -366,7 +366,11 @@ fn inspect_into(db: &Db, zip_path: &Path, stage: &Path, token: &str) -> AppResul
             h.update(&buf[..n]);
             out.write_all(&buf[..n]).map_err(io_err)?;
         }
-        extracted.push((rel.to_string_lossy().replace('\\', "/"), size, format!("{:x}", h.finalize())));
+        let rel_s = rel.to_string_lossy().replace('\\', "/");
+        if extracted.iter().any(|(p, _, _)| p == &rel_s) {
+            return Err(AppError::invalid(format!("Duplicate entry in backup: {rel_s}")));
+        }
+        extracted.push((rel_s, size, format!("{:x}", h.finalize())));
     }
     let manifest_path = stage.join(MANIFEST_ENTRY);
     let manifest: Manifest = serde_json::from_slice(&std::fs::read(&manifest_path).map_err(|_| AppError::invalid("The backup has no manifest."))?)
@@ -379,7 +383,9 @@ fn inspect_into(db: &Db, zip_path: &Path, stage: &Path, token: &str) -> AppResul
     if !listed.contains_key(DB_ENTRY) {
         return Err(AppError::invalid("The backup has no database."));
     }
-    let mut seen = 0usize;
+    // Compare path SETS, not counts (review L5): every listed file present exactly once,
+    // nothing unlisted, every hash matching.
+    let mut present: std::collections::HashSet<&str> = std::collections::HashSet::new();
     for (path, size, sha) in &extracted {
         if path == MANIFEST_ENTRY {
             continue;
@@ -388,9 +394,9 @@ fn inspect_into(db: &Db, zip_path: &Path, stage: &Path, token: &str) -> AppResul
         if m.size != *size || !m.sha256.eq_ignore_ascii_case(sha) {
             return Err(AppError::invalid(format!("The backup failed its integrity check ({path}).")));
         }
-        seen += 1;
+        present.insert(path.as_str());
     }
-    if seen != manifest.files.len() {
+    if listed.len() != manifest.files.len() || listed.keys().any(|k| !present.contains(k)) {
         return Err(AppError::invalid("The backup is missing files listed in its manifest."));
     }
     let staged_db = stage.join(DB_ENTRY);
@@ -439,6 +445,85 @@ pub enum FailAt {
     None,
     AfterDbSwap,
     AfterFilesMoved,
+    /// Simulated process death (no in-process rollback) for the restore journal tests.
+    CrashAfterDbSwap,
+    CrashAfterFilesParked,
+    CrashAfterFilesMoved,
+}
+
+/// Restore journal (review L4): written next to the database before the swap and
+/// advanced at each step. If the process dies mid-restore, the next launch rolls the
+/// workspace back to the pre-restore copy (or finishes cleanup when the swap had
+/// completed) before the database is opened.
+pub const JOURNAL_FILE: &str = "restore-journal.json";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RestoreJournal {
+    /// started | db_swapped | files_parked | files_moved
+    phase: String,
+    pre_db: PathBuf,
+    stage: PathBuf,
+    old_files: PathBuf,
+    had_files: bool,
+}
+
+fn write_journal(paths: &AppPaths, j: &RestoreJournal) -> AppResult<()> {
+    let tmp = paths.data_dir.join(format!("{JOURNAL_FILE}.tmp"));
+    std::fs::write(&tmp, serde_json::to_vec(j)?).map_err(io_err)?;
+    std::fs::rename(&tmp, paths.data_dir.join(JOURNAL_FILE)).map_err(io_err)?;
+    Ok(())
+}
+
+fn clear_journal(paths: &AppPaths) {
+    let _ = std::fs::remove_file(paths.data_dir.join(JOURNAL_FILE));
+}
+
+/// Call at startup, before opening the database. Returns a description of what was
+/// done, if anything.
+pub fn recover_interrupted_restore(paths: &AppPaths) -> AppResult<Option<String>> {
+    let jp = paths.data_dir.join(JOURNAL_FILE);
+    let Ok(bytes) = std::fs::read(&jp) else { return Ok(None) };
+    let j: RestoreJournal = match serde_json::from_slice(&bytes) {
+        Ok(j) => j,
+        Err(_) => {
+            clear_journal(paths);
+            return Ok(Some("Discarded an unreadable restore journal.".into()));
+        }
+    };
+    let msg = match j.phase.as_str() {
+        // The live database was never replaced.
+        "started" => "An interrupted restore had not changed anything.".to_string(),
+        // Swap completed; only cleanup was pending.
+        "files_moved" => {
+            let _ = std::fs::remove_dir_all(&j.old_files);
+            let _ = std::fs::remove_dir_all(&j.stage);
+            "Finished an interrupted restore.".to_string()
+        }
+        _ => {
+            // db_swapped / files_parked: roll back files, then the database file.
+            if j.old_files.exists() {
+                if paths.files_dir.exists() {
+                    std::fs::remove_dir_all(&paths.files_dir).map_err(io_err)?;
+                }
+                std::fs::rename(&j.old_files, &paths.files_dir).map_err(io_err)?;
+            } else if !paths.files_dir.exists() {
+                std::fs::create_dir_all(&paths.files_dir).map_err(io_err)?;
+            }
+            for suffix in ["-wal", "-shm"] {
+                let side = PathBuf::from(format!("{}{suffix}", paths.db_path.display()));
+                if side.exists() {
+                    std::fs::remove_file(&side).map_err(io_err)?;
+                }
+            }
+            std::fs::copy(&j.pre_db, &paths.db_path).map_err(io_err)?;
+            let _ = std::fs::remove_dir_all(&j.stage);
+            "Rolled back an interrupted restore; your previous data is back.".to_string()
+        }
+    };
+    clear_journal(paths);
+    tracing::warn!("{msg}");
+    Ok(Some(msg))
 }
 
 pub fn restore(db: &Db, paths: &AppPaths, clock: &dyn Clock, token: &str) -> AppResult<RestoreResult> {
@@ -468,11 +553,29 @@ pub fn restore_with(db: &Db, paths: &AppPaths, clock: &dyn Clock, token: &str, f
     let pre_db = pre.join(DB_ENTRY);
     db.backup_to(&pre_db)?;
     copy_dir(&paths.files_dir, &pre.join("files"))?;
+    let old_files = paths.data_dir.join(format!("files.old-{}", &token[..8]));
+    let staged_files = stage.join("files");
+    let had_files = paths.files_dir.exists();
+    let mut journal = RestoreJournal { phase: "started".into(), pre_db: pre_db.clone(), stage: stage.clone(), old_files: old_files.clone(), had_files };
+    write_journal(paths, &journal)?;
+    let crash = |e: &str| Err(AppError::storage(format!("Injected crash {e}.")));
     // 3. Swap the database (atomic inside SQLite; failure leaves the live DB unchanged).
-    db.replace_from(&staged_db)?;
+    if let Err(e) = db.replace_from(&staged_db) {
+        clear_journal(paths);
+        return Err(e);
+    }
+    journal.phase = "db_swapped".into();
+    write_journal(paths, &journal)?;
+    if fail_at == FailAt::CrashAfterDbSwap {
+        return crash("after database swap");
+    }
     let rollback_db = |e: AppError| -> AppError {
         match db.replace_from(&pre_db) {
-            Ok(()) => e,
+            Ok(()) => {
+                clear_journal(paths);
+                e
+            }
+            // Journal stays: the next launch retries the rollback.
             Err(r) => AppError::storage(format!("{} Rolling back also failed: {}. Your previous data is in {}.", e.message, r.message, pre.display())),
         }
     };
@@ -480,16 +583,18 @@ pub fn restore_with(db: &Db, paths: &AppPaths, clock: &dyn Clock, token: &str, f
         return Err(rollback_db(AppError::storage("Injected failure after database swap.")));
     }
     // 4. Swap the managed files (rename within the data volume).
-    let old_files = paths.data_dir.join(format!("files.old-{}", &token[..8]));
-    let staged_files = stage.join("files");
     if !staged_files.exists() {
         std::fs::create_dir_all(&staged_files).map_err(io_err)?;
     }
-    let had_files = paths.files_dir.exists();
     if had_files {
         if let Err(e) = std::fs::rename(&paths.files_dir, &old_files) {
             return Err(rollback_db(io_err(e)));
         }
+    }
+    journal.phase = "files_parked".into();
+    write_journal(paths, &journal)?;
+    if fail_at == FailAt::CrashAfterFilesParked {
+        return crash("after parking the old files");
     }
     let moved = std::fs::rename(&staged_files, &paths.files_dir).map_err(io_err).and_then(|_| {
         if fail_at == FailAt::AfterFilesMoved {
@@ -498,6 +603,13 @@ pub fn restore_with(db: &Db, paths: &AppPaths, clock: &dyn Clock, token: &str, f
             Ok(())
         }
     });
+    if moved.is_ok() {
+        journal.phase = "files_moved".into();
+        write_journal(paths, &journal)?;
+        if fail_at == FailAt::CrashAfterFilesMoved {
+            return crash("after moving the restored files");
+        }
+    }
     if let Err(e) = moved {
         if paths.files_dir.exists() {
             let _ = std::fs::remove_dir_all(&paths.files_dir);
@@ -512,6 +624,7 @@ pub fn restore_with(db: &Db, paths: &AppPaths, clock: &dyn Clock, token: &str, f
     // 5. Success: clean up, keep the pre-restore copy; anything planning-related must recompute.
     let _ = std::fs::remove_dir_all(&old_files);
     let _ = std::fs::remove_dir_all(&stage);
+    clear_journal(paths);
     db.with(|c| {
         crate::services::planning_revision::bump(c, "backup restored")?;
         Ok(())
@@ -699,6 +812,86 @@ mod tests {
             assert_eq!(code, "KEEP100", "{fail:?}: database rolled back");
             assert!(paths2.files_dir.join("KEEP100/slides.pdf").exists(), "{fail:?}: files rolled back");
             assert!(!paths2.files_dir.join("NEW200").exists());
+        }
+    }
+
+    /// Review L5: a duplicated entry must not mask a missing listed file.
+    #[test]
+    fn duplicate_entries_cannot_mask_a_missing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, paths) = workspace(dir.path());
+        let clock = FixedClock::new(0);
+        seed(&db, &paths, "FIN301");
+        let good = dir.path().join("good.zip");
+        export(&db, &paths, &clock, "0.1.0", &good).unwrap();
+        // Rebuild: drop slides.pdf, add a second copy of the database under a same-length
+        // placeholder name that is then patched to the real name (ZipWriter refuses duplicates).
+        let mut src = zip::ZipArchive::new(std::fs::File::open(&good).unwrap()).unwrap();
+        let bad = dir.path().join("bad.zip");
+        {
+            let mut w = zip::ZipWriter::new(std::fs::File::create(&bad).unwrap());
+            let mut db_bytes = Vec::new();
+            for i in 0..src.len() {
+                let mut f = src.by_index(i).unwrap();
+                let name = f.name().to_string();
+                let mut buf = Vec::new();
+                f.read_to_end(&mut buf).unwrap();
+                if name.ends_with("slides.pdf") {
+                    continue;
+                }
+                if name == DB_ENTRY {
+                    db_bytes = buf.clone();
+                }
+                w.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+                w.write_all(&buf).unwrap();
+            }
+            w.start_file("dc.sqlite3", zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(&db_bytes).unwrap();
+            w.finish().unwrap();
+        }
+        assert_eq!(DB_ENTRY.len(), "dc.sqlite3".len());
+        let mut bytes = std::fs::read(&bad).unwrap();
+        let needle = b"dc.sqlite3";
+        let mut i = 0;
+        while i + needle.len() <= bytes.len() {
+            if &bytes[i..i + needle.len()] == needle {
+                bytes[i..i + needle.len()].copy_from_slice(DB_ENTRY.as_bytes());
+            }
+            i += 1;
+        }
+        std::fs::write(&bad, bytes).unwrap();
+        let e = inspect(&db, &paths, &bad).unwrap_err();
+        assert_eq!(e.code, ErrorCode::InvalidInput);
+    }
+
+    /// Review L4: a crash (process death, no in-process rollback) at any point of the
+    /// swap is resolved deterministically on the next launch.
+    #[test]
+    fn interrupted_restore_is_recovered_at_startup() {
+        for (crash, expect_new) in [(FailAt::CrashAfterDbSwap, false), (FailAt::CrashAfterFilesParked, false), (FailAt::CrashAfterFilesMoved, true)] {
+            let src_dir = tempfile::tempdir().unwrap();
+            let (db, paths) = workspace(src_dir.path());
+            let clock = FixedClock::new(0);
+            seed(&db, &paths, "NEW200");
+            let z = src_dir.path().join("b.zip");
+            export(&db, &paths, &clock, "0.1.0", &z).unwrap();
+            let dst = tempfile::tempdir().unwrap();
+            let paths2 = {
+                let (db2, paths2) = workspace(dst.path());
+                seed(&db2, &paths2, "KEEP100");
+                let insp = inspect(&db2, &paths2, &z).unwrap();
+                assert!(restore_with(&db2, &paths2, &clock, &insp.token, crash).is_err());
+                paths2
+            }; // the process "dies" here: connection dropped, nothing rolled back
+            assert!(paths2.data_dir.join(JOURNAL_FILE).exists(), "{crash:?}: journal left behind");
+            recover_interrupted_restore(&paths2).unwrap();
+            assert!(!paths2.data_dir.join(JOURNAL_FILE).exists(), "{crash:?}: journal cleared");
+            let db3 = Db::open(&paths2.db_path, None).unwrap();
+            let code: String = db3.with(|c| Ok(c.query_row("SELECT code FROM course", [], |r| r.get(0))?)).unwrap();
+            let (want, gone) = if expect_new { ("NEW200", "KEEP100") } else { ("KEEP100", "NEW200") };
+            assert_eq!(code, want, "{crash:?}: database consistent");
+            assert!(paths2.files_dir.join(format!("{want}/slides.pdf")).exists(), "{crash:?}: files consistent with database");
+            assert!(!paths2.files_dir.join(gone).exists(), "{crash:?}");
         }
     }
 

@@ -18,6 +18,8 @@ export interface RevisionSummary {
   overdue: number;
   /** The course with the most due items (ties: earliest due), for a one-click review round. */
   topCourse: { courseId: string; courseCode: string; itemIds: string[] } | null;
+  /** Every course with due items, most items first (one review button per course). */
+  byCourse: { courseId: string; courseCode: string; courseColor: RevisionRow["courseColor"]; itemIds: string[] }[];
 }
 
 /** Same "due now" definition as the Revision page and the sidebar badge: dated, open, due ≤ now. */
@@ -36,5 +38,21 @@ export function buildRevisionSummary(rows: RevisionRow[], now: number): Revision
       top = { courseId, courseCode: items[0]!.courseCode, itemIds: items.map((i) => i.id) };
     }
   }
-  return { due, overdue, topCourse: top };
+  const groups = [...byCourse.entries()]
+    .map(([courseId, items]) => ({ courseId, courseCode: items[0]!.courseCode, courseColor: items[0]!.courseColor, itemIds: items.map((i) => i.id), first: items[0]!.dueAt! }))
+    .sort((a, b) => b.itemIds.length - a.itemIds.length || a.first - b.first || a.courseCode.localeCompare(b.courseCode))
+    .map(({ courseId, courseCode, courseColor, itemIds }) => ({ courseId, courseCode, courseColor, itemIds }));
+  return { due, overdue, topCourse: top, byCourse: groups };
+}
+
+/**
+ * The one block in today's plan that offers "Start" (design review #8a): the block in
+ * progress now, otherwise the next upcoming one. Completed/skipped/missed never qualify.
+ */
+export function actionableBlockId(blocks: { id: string; start: number; end: number; state: string }[], now: number): string | null {
+  const open = blocks.filter((b) => (b.state === "planned" || b.state === "in_progress") && b.end > now);
+  const current = open.find((b) => b.start <= now);
+  if (current) return current.id;
+  const next = [...open].sort((a, b) => a.start - b.start)[0];
+  return next?.id ?? null;
 }

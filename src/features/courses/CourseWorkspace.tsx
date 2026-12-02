@@ -91,9 +91,9 @@ export function CourseWorkspace() {
               </Button>
             )}
           </div>
-          <p className="mt-1 text-body text-fg-secondary">
-            {[semester?.label, c.professor, c.targetGrade ? `Target ${c.targetGrade}` : null].filter(Boolean).join(" · ") || "No semester or professor set"}
-          </p>
+          {[semester?.label, c.professor, c.targetGrade].some(Boolean) && (
+            <p className="mt-1 text-body text-fg-secondary">{[semester?.label, c.professor, c.targetGrade ? `Target ${c.targetGrade}` : null].filter(Boolean).join(" · ")}</p>
+          )}
         </header>
         <Tabs
           className="-ml-3 mt-4"

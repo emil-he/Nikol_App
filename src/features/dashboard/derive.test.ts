@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { buildRevisionSummary, todayHeadline } from "./derive";
+import { actionableBlockId, buildRevisionSummary, todayHeadline } from "./derive";
+
+describe("actionableBlockId", () => {
+  const NOW_ = Date.UTC(2026, 11, 2, 12);
+  const b = (id: string, start: number, end: number, state = "planned") => ({ id, start, end, state });
+  it("prefers the block in progress, else the next one, never finished ones", () => {
+    expect(actionableBlockId([b("past", NOW_ - 7200_000, NOW_ - 3600_000), b("now", NOW_ - 600_000, NOW_ + 600_000), b("later", NOW_ + 3600_000, NOW_ + 7200_000)], NOW_)).toBe("now");
+    expect(actionableBlockId([b("later2", NOW_ + 7200_000, NOW_ + 9000_000), b("later1", NOW_ + 3600_000, NOW_ + 5400_000)], NOW_)).toBe("later1");
+    expect(actionableBlockId([b("done", NOW_ - 600_000, NOW_ + 600_000, "completed")], NOW_)).toBeNull();
+  });
+});
 import type { RevisionRow } from "@/lib/ipc/revision";
 import type { TodaySummary } from "@/lib/ipc/insights";
 
@@ -51,6 +61,7 @@ describe("buildRevisionSummary", () => {
     expect(s.due.map((r) => r.id)).toEqual(["a", "c", "b"]);
     expect(s.overdue).toBe(2);
     expect(s.topCourse).toEqual({ courseId: "fin", courseCode: "FIN", itemIds: ["a", "b"] });
+    expect(s.byCourse.map((g) => g.courseId)).toEqual(["fin", "law"]);
   });
 
   it("is empty with nothing due", () => {

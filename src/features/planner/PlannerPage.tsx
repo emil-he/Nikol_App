@@ -65,7 +65,15 @@ export function PlannerPage() {
   const [params, setParams] = useSearchParams();
   const [view, setView] = React.useState<View>("week");
   const [anchor, setAnchor] = React.useState(() => dateKey(Date.now(), tz));
-  const [panel, setPanel] = React.useState<Panel>(null);
+  const [panel, setPanel] = React.useState<Panel>(() => (params.get("suggestions") === "1" ? { kind: "suggestions" } : null));
+  // Deep link from the Overview ("Review N suggested tasks"): open once, then drop the param.
+  React.useEffect(() => {
+    if (params.get("suggestions") === "1") {
+      const next = new URLSearchParams(params);
+      next.delete("suggestions");
+      setParams(next, { replace: true });
+    }
+  }, [params, setParams]);
   const invalidate = useInvalidatePlanning();
 
   const days = rangeFor(view, anchor, weekStart);

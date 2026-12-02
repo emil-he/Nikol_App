@@ -82,6 +82,9 @@ pub struct SuggestionSet {
     pub title: String,
     pub due_at: i64,
     pub items: Vec<Suggestion>,
+    /// Free study time from now until the deadline (windows − protected − busy − already
+    /// planned blocks, daily cap). Other unscheduled work also competes for it.
+    pub available_before_s: i64,
     /// Context the user should know (final review already scheduled, revision handled automatically, no topics…).
     pub notes: Vec<String>,
 }
@@ -138,7 +141,7 @@ struct ChapterRow {
     reading_state: String,
 }
 
-fn suggest_one(c: &Connection, a: &AssessmentRow) -> AppResult<SuggestionSet> {
+fn suggest_one(c: &Connection, a: &AssessmentRow, now: i64) -> AppResult<SuggestionSet> {
     // Chapters (numbered by course order) and scope.
     let mut st = c.prepare("SELECT id, name, reading_state FROM chapter WHERE course_id = ?1 AND archived_at IS NULL ORDER BY sort_order, created_at")?;
     let all: Vec<ChapterRow> = st
@@ -282,6 +285,7 @@ fn suggest_one(c: &Connection, a: &AssessmentRow) -> AppResult<SuggestionSet> {
         title: a.title.clone(),
         due_at: a.due_at,
         items,
+        available_before_s: crate::services::dashboard::free_study_s(c, now, a.due_at)?,
         notes,
     })
 }
@@ -291,7 +295,7 @@ pub fn suggest_all(db: &Db, now: i64, course_id: Option<&str>) -> AppResult<Vec<
     db.with(|c| {
         let mut out = Vec::new();
         for a in upcoming_assessments(c, now, course_id)? {
-            let s = suggest_one(c, &a)?;
+            let s = suggest_one(c, &a, now)?;
             if !s.items.is_empty() {
                 out.push(s);
             }
@@ -306,7 +310,7 @@ pub fn suggest_for_assessment(db: &Db, now: i64, assessment_id: &str) -> AppResu
             .into_iter()
             .find(|a| a.id == assessment_id)
             .ok_or_else(|| AppError::invalid("Suggestions are available for upcoming assessments only."))?;
-        suggest_one(c, &a)
+        suggest_one(c, &a, now)
     })
 }
 
@@ -314,7 +318,7 @@ pub fn suggest_for_assessment(db: &Db, now: i64, assessment_id: &str) -> AppResu
 pub fn count_all(c: &Connection, now: i64) -> AppResult<i64> {
     let mut n = 0;
     for a in upcoming_assessments(c, now, None)? {
-        n += suggest_one(c, &a)?.items.len() as i64;
+        n += suggest_one(c, &a, now)?.items.len() as i64;
     }
     Ok(n)
 }
@@ -394,6 +398,7 @@ pub async fn propose_for_assignment(db: &Db, provider: Provider, now: i64, assig
         title,
         due_at,
         items,
+        available_before_s: db.with(|c| crate::services::dashboard::free_study_s(c, now, due_at))?,
         notes: vec![],
     })
 }

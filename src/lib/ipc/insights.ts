@@ -22,6 +22,16 @@ export interface Accuracy {
   ratio: number | null;
 }
 
+/** Mutually exclusive revision buckets that sum to `open`. */
+export interface Backlog {
+  overdue: number;
+  dueToday: number;
+  next7Days: number;
+  later: number;
+  undated: number;
+  open: number;
+}
+
 export interface ChapterLearning {
   chapterId: string;
   number: number;
@@ -45,7 +55,10 @@ export interface LearningAnalytics {
   assessedTopics: number;
   masteredTopics: number;
   ambiguousTopics: number;
+  /** Statuses set without graded evidence (manual override / prior progress). */
+  unearnedTopics: number;
   mastery: StatusCounts;
+  backlog: Backlog;
   revision: Workload;
   chapters: ChapterLearning[];
   disclosure: string;
@@ -82,6 +95,8 @@ export interface SuggestionSet {
   title: string;
   dueAt: number;
   items: Suggestion[];
+  /** Free study time from now until the deadline (other open work also competes for it). */
+  availableBeforeS: number;
   notes: string[];
 }
 

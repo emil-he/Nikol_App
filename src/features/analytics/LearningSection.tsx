@@ -5,7 +5,7 @@ import { ChartNoAxesColumn } from "lucide-react";
 import { Card, CardHeader, EmptyState, ErrorState, Skeleton } from "@/components/ui/misc";
 import { MASTERY, StatusChip } from "@/components/ui/status";
 import { cn } from "@/lib/cn";
-import { distributePercents, percent, plural } from "@/lib/format";
+import { distributePercents, formatDuration, percent, plural } from "@/lib/format";
 import { insightKeys, insightsApi, type Accuracy, type LearningAnalytics } from "@/lib/ipc/insights";
 import type { MasteryStatus, StatusCounts } from "@/lib/ipc/types";
 import { ViewToggle } from "./charts";
@@ -78,13 +78,18 @@ function MasteryCard({ la }: { la: LearningAnalytics }) {
             </div>
             <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
               {ORDER.map((o, i) => (
-                <li key={o.key} className="flex items-center gap-1.5 text-caption text-fg-secondary">
+                <li key={o.key} className={cn("flex items-center gap-1.5 text-caption text-fg-secondary", counts[i] === 0 && "opacity-60")}>
                   <StatusChip status={o.status} />
                   <span className="tabular-nums text-fg">{counts[i]}</span>
                 </li>
               ))}
             </ul>
           </>
+        )}
+        {la.unearnedTopics > 0 && (
+          <p className="mt-3 text-caption font-normal text-fg-tertiary">
+            {plural(la.unearnedTopics, "status", "statuses")} {la.unearnedTopics === 1 ? "was" : "were"} set without graded answers (by you or from prior progress), not earned in practice.
+          </p>
         )}
         {la.ambiguousTopics > 0 && (
           <p className="mt-3 text-caption font-normal text-fg-tertiary">
@@ -97,32 +102,34 @@ function MasteryCard({ la }: { la: LearningAnalytics }) {
 }
 
 function RevisionCard({ la, courseId }: { la: LearningAnalytics; courseId: string | null }) {
-  const w = la.revision;
+  const b = la.backlog;
   const rows: [string, number][] = [
-    ["Open items", w.openItems],
-    ["Due now", w.dueNow],
-    ["Overdue by more than a day", w.overdue],
-    ["Due in the next 7 days", w.dueNext7Days],
-    ["Flagged without a due date", w.undated],
+    ["Overdue by more than a day", b.overdue],
+    ["Due today", b.dueToday],
+    ["Due in the next 7 days", b.next7Days],
+    ["Later", b.later],
+    ["No due date (flagged)", b.undated],
   ];
   return (
     <Card>
       <CardHeader title="Revision backlog" />
       <div className="p-5">
-        {w.openItems === 0 ? (
+        {b.open === 0 ? (
           <p className="text-callout text-fg-secondary">Nothing waiting for revision.</p>
         ) : (
           <>
             <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 text-callout">
               {rows.map(([k, v]) => (
                 <React.Fragment key={k}>
-                  <dt className="text-fg-secondary">{k}</dt>
-                  <dd className="text-right tabular-nums text-fg">{v}</dd>
+                  <dt className={cn("text-fg-secondary", v === 0 && "text-fg-tertiary")}>{k}</dt>
+                  <dd className={cn("text-right tabular-nums", v === 0 ? "text-fg-tertiary" : "text-fg")}>{v}</dd>
                 </React.Fragment>
               ))}
+              <dt className="border-t border-line-subtle pt-1.5 font-medium text-fg">Open items</dt>
+              <dd className="border-t border-line-subtle pt-1.5 text-right font-medium tabular-nums text-fg">{b.open}</dd>
             </dl>
             <p className="mt-3 text-caption font-normal text-fg-tertiary">
-              About {w.estimatedMinutes} min of review at {w.minutesPerItem} min per item — the planner schedules it as review tasks.{" "}
+              About {formatDuration(b.open * la.revision.minutesPerItem * 60)} of review at {la.revision.minutesPerItem} min per item — the planner schedules due items as review tasks.{" "}
               <Link to={courseId ? `/courses/${courseId}/revision` : "/revision"} className="text-accent-text hover:underline [cursor:pointer]">
                 Open revision
               </Link>
@@ -186,7 +193,7 @@ export function LearningSection({ courseId }: { courseId: string | null }) {
     <section aria-labelledby={`learning-${courseId ?? "all"}`} className="flex flex-col gap-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id={`learning-${courseId ?? "all"}`} className="text-title-2 text-fg">
-          Learning
+          Learning <span className="text-callout font-normal text-fg-tertiary">· to date</span>
         </h2>
         {la.excludesExampleCourse && <span className="text-caption font-normal text-fg-tertiary">The example course isn't included here.</span>}
       </div>
@@ -212,9 +219,13 @@ export function LearningSection({ courseId }: { courseId: string | null }) {
               value={accuracyText(la.latestIndependent)}
               sub={la.latestIndependent.ratio === null ? "No independent answers graded yet" : `${points(la.latestIndependent.earned)} of ${points(la.latestIndependent.possible)} points`}
             />
-            <Tile label="Topic coverage" value={percent(la.assessedTopics, la.confirmedTopics)} sub={`${la.assessedTopics} of ${plural(la.confirmedTopics, "confirmed topic")} assessed`} />
+            <Tile
+              label="Topic coverage"
+              value={percent(la.assessedTopics, la.confirmedTopics)}
+              sub={`${la.assessedTopics} of ${plural(la.confirmedTopics, "confirmed topic")} assessed${la.unearnedTopics > 0 ? ` · ${la.unearnedTopics} set without graded answers` : ""}`}
+            />
           </div>
-          <p className="-mt-1 text-caption font-normal text-fg-tertiary">{la.disclosure}</p>
+          <p className="-mt-1 text-caption font-normal text-fg-tertiary">All figures cover everything to date (they don't follow the period above). {la.disclosure}</p>
           <div className="grid gap-4 lg:grid-cols-2">
             <MasteryCard la={la} />
             <RevisionCard la={la} courseId={courseId} />

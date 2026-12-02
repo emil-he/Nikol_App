@@ -12,6 +12,7 @@ import sqlite3
 import sys
 import time
 import uuid
+from datetime import datetime, timedelta
 from pathlib import Path
 
 NOW = int(time.time() * 1000)
@@ -65,10 +66,14 @@ def main(data_dir: str) -> None:
                            "confirmed", "manual", t, NOW, NOW))
                 st = statuses[(i * 4 + t + ci) % len(statuses)] if i < 6 else "not_tested"
                 if st != "not_tested":
-                    c.execute("""INSERT INTO mastery_record(subject_kind,subject_id,course_id,status,updated_at)
-                                 VALUES ('topic',?,?,?,?)""", (tid, cid, st, NOW))
+                    # No graded attempts back these synthetic statuses, so they are seeded as
+                    # manual entries (the app discloses them as "set without graded answers").
+                    c.execute("""INSERT INTO mastery_record(subject_kind,subject_id,course_id,status,manual_override,updated_at)
+                                 VALUES ('topic',?,?,?,1,?)""", (tid, cid, st, NOW))
         if ci < 2:
-            due = NOW + (9 if ci == 0 else 15) * DAY
+            # Round local times (09:00) so synthetic deadlines don't look like time-zone bugs.
+            local = datetime.now().astimezone().replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=9 if ci == 0 else 15)
+            due = int(local.timestamp() * 1000)
             c.execute("""INSERT INTO assessment(id,course_id,title,kind,due_at,timezone,weight,created_at,updated_at)
                          VALUES (?,?,?,?,?,?,?,?,?)""",
                       (uid(), cid, "Midterm" if ci == 0 else "Essay", "midterm" if ci == 0 else "other", due, tz, 30, NOW, NOW))

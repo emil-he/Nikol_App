@@ -57,6 +57,41 @@ pub struct TodaySummary {
     pub has_study_windows: bool,
 }
 
+/// Free study time between `from` and `to`: study windows − protected time − calendar busy −
+/// already planned blocks, each local day capped at the daily maximum. Used for the
+/// suggestions footer ("of about X h available before Midterm").
+pub fn free_study_s(c: &rusqlite::Connection, from: i64, to: i64) -> AppResult<i64> {
+    if to <= from {
+        return Ok(0);
+    }
+    let (tz_name, json): (String, String) = c.query_row("SELECT timezone, preferences_json FROM settings WHERE id = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let prefs: crate::services::settings::Preferences = serde_json::from_str(&json).unwrap_or_default();
+    let tz = parse_tz(&tz_name)?;
+    let (rules, exceptions) = crate::services::planner::load_rules(c)?;
+    let ex = crate::domain::availability::expand(&rules, &exceptions, tz, from - 86_400_000, to + 86_400_000);
+    let busy: Vec<(i64, i64)> = crate::services::planner::load_events(c, from, to, tz)?.into_iter().map(|(b, _, _)| (b.start, b.end)).collect();
+    let mut st = c.prepare("SELECT start_at, end_at FROM schedule_block WHERE state IN ('planned','in_progress') AND end_at > ?1 AND start_at < ?2")?;
+    let planned: Vec<(i64, i64)> = st.query_map(params![from, to], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+    let free = iv::subtract(&iv::subtract(&iv::subtract(&iv::clip(&ex.windows, from, to), &ex.protected), &iv::normalize(busy)), &iv::normalize(planned));
+    let cap = prefs.schedule.max_study_minutes_per_day * 60;
+    let mut total = 0;
+    let mut day = local_date(from, tz);
+    loop {
+        let d0 = local_day_start_ms(day, tz);
+        if d0 >= to {
+            break;
+        }
+        let next = day.succ_opt().unwrap_or(day);
+        let d1 = local_day_start_ms(next, tz);
+        total += (iv::total(&iv::clip(&free, d0.max(from), d1.min(to))) / 1000).min(cap);
+        if next == day {
+            break;
+        }
+        day = next;
+    }
+    Ok(total)
+}
+
 pub fn today(db: &Db, now: i64) -> AppResult<TodaySummary> {
     db.with(|c| {
         let (tz_name, json): (String, String) = c.query_row("SELECT timezone, preferences_json FROM settings WHERE id = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))?;

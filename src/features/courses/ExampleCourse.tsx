@@ -33,11 +33,10 @@ export function TryExampleCourse({ stay, onCreated }: { stay?: boolean; onCreate
   );
 }
 
-/** One-click removal for the example course (it is synthetic, so no typed confirmation). */
-export function RemoveExampleCourse() {
+function useRemoveExample() {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const remove = useMutation({
+  return useMutation({
     mutationFn: insightsApi.removeExample,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.coursesAll });
@@ -48,6 +47,21 @@ export function RemoveExampleCourse() {
     },
     onError: (e) => toast.error(isIpcError(e) ? e.message : "The example course couldn't be removed."),
   });
+}
+
+/** Ghost action for the example-course banner (design review #8, P3-1). */
+export function RemoveExampleButton() {
+  const remove = useRemoveExample();
+  return (
+    <Button size="sm" variant="ghost" icon={<Trash2 />} loading={remove.isPending} onClick={() => remove.mutate()}>
+      Remove example course
+    </Button>
+  );
+}
+
+/** One-click removal for the example course (it is synthetic, so no typed confirmation). */
+export function RemoveExampleCourse() {
+  const remove = useRemoveExample();
   return (
     <Card>
       <CardHeader title="Example course" />

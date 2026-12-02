@@ -28,6 +28,17 @@ pub struct Accuracy {
     pub ratio: Option<f64>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Backlog {
+    pub overdue: i64,
+    pub due_today: i64,
+    pub next_7_days: i64,
+    pub later: i64,
+    pub undated: i64,
+    pub open: i64,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChapterLearning {
@@ -55,7 +66,12 @@ pub struct LearningAnalytics {
     pub assessed_topics: i64,
     pub mastered_topics: i64,
     pub ambiguous_topics: i64,
+    /// Topics whose current status was set without graded evidence (manual override or
+    /// prior-progress entry) — disclosed next to coverage (design review #8, P1).
+    pub unearned_topics: i64,
     pub mastery: StatusCounts,
+    /// Mutually exclusive revision buckets that sum to `open`.
+    pub backlog: Backlog,
     pub revision: crate::services::revision::Workload,
     pub chapters: Vec<ChapterLearning>,
     /// Plain-language statement of what the accuracy figures include.
@@ -134,6 +150,41 @@ pub fn learning(db: &Db, course_id: Option<&str>, now: i64) -> AppResult<Learnin
         let first = accuracy(c, course_id, None, false)?;
         let latest = accuracy(c, course_id, None, true)?;
         let (mastery, ambiguous) = topic_counts(c, course_id, None)?;
+        let unearned_topics: i64 = c.query_row(
+            &format!(
+                "SELECT count(*) FROM topic t JOIN course co ON co.id = t.course_id
+                 JOIN mastery_record m ON m.subject_kind = 'topic' AND m.subject_id = t.id
+                 WHERE {SCOPE} AND t.archived_at IS NULL AND t.inventory_status = 'confirmed' AND t.scope = 'in_scope'
+                   AND m.status <> 'not_tested'
+                   AND (m.manual_override = 1 OR COALESCE(m.evidence_attempt_ids_json, '[]') IN ('', '[]'))"
+            ),
+            params![course_id],
+            |r| r.get(0),
+        )?;
+        let backlog = {
+            let (tz_name,): (String,) = c.query_row("SELECT timezone FROM settings WHERE id = 1", [], |r| Ok((r.get(0)?,)))?;
+            let tz = crate::domain::time::parse_tz(&tz_name).unwrap_or(chrono_tz::UTC);
+            let today = crate::domain::time::local_date(now, tz);
+            let d0 = crate::domain::time::local_day_start_ms(today, tz);
+            let d1 = crate::domain::time::local_day_start_ms(today.succ_opt().unwrap_or(today), tz);
+            let d8 = d1 + 7 * 86_400_000;
+            let mut st = c.prepare(&format!(
+                "SELECT r.due_at FROM revision_item r JOIN course co ON co.id = r.course_id
+                 WHERE {SCOPE} AND (r.state = 'open' OR (r.state = 'snoozed' AND r.snoozed_until <= ?2))"
+            ))?;
+            let dues: Vec<Option<i64>> = st.query_map(params![course_id, now], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            let mut b = Backlog { open: dues.len() as i64, ..Default::default() };
+            for d in dues {
+                match d {
+                    None => b.undated += 1,
+                    Some(x) if x < d0 => b.overdue += 1,
+                    Some(x) if x < d1 => b.due_today += 1,
+                    Some(x) if x < d8 => b.next_7_days += 1,
+                    Some(_) => b.later += 1,
+                }
+            }
+            b
+        };
         let (confirmed, assessed, mastered) = totals(&mastery);
         let mut chapters = Vec::new();
         if let Some(course) = course_id {
@@ -176,7 +227,9 @@ pub fn learning(db: &Db, course_id: Option<&str>, now: i64) -> AppResult<Learnin
             assessed_topics: assessed,
             mastered_topics: mastered,
             ambiguous_topics: ambiguous,
+            unearned_topics,
             mastery,
+            backlog,
             revision,
             chapters,
             disclosure,
@@ -236,5 +289,34 @@ mod tests {
         let g = learning(&db, None, 100).unwrap();
         assert_eq!(g.question_count, 0);
         assert!(g.first_independent.ratio.is_none());
+    }
+
+    #[test]
+    fn backlog_buckets_are_exclusive_and_unearned_statuses_are_disclosed() {
+        let db = Db::open_in_memory().unwrap();
+        let day = 86_400_000;
+        let now = 400 * day + 12 * 3_600_000; // noon UTC
+        let clock = FixedClock::new(now);
+        settings::ensure(&db, &clock, "UTC").unwrap();
+        let co = courses::course_create(
+            &db,
+            &clock,
+            courses::CourseInput { semester_id: None, code: "FIN301".into(), title: "F".into(), professor: None, color: None, instructions: None, target_grade: None, study_hour_target_s: None, exam_format: None, source_policy: None },
+        )
+        .unwrap();
+        let cid = co.id.clone();
+        for (i, due) in [Some(now - 3 * day), Some(now - 3_600_000), Some(now + 2 * day), Some(now + 20 * day), None].into_iter().enumerate() {
+            let t = courses::topic_create(&db, &clock, &cid, courses::TopicInput { chapter_id: None, title: format!("T{i}"), concept_type: None, scope: None, difficulty: None, expected_minutes: None, notes: None, inventory_status: None }, "manual").unwrap();
+            exec(&db, "INSERT INTO revision_item(id, course_id, topic_id, origin, reason, due_at, created_at, updated_at) VALUES (?1, ?2, ?3, 'manual', 'flagged', ?4, 0, 0)", &[&format!("r{i}"), &cid, &t, &due]);
+            if i == 0 {
+                exec(&db, "INSERT INTO mastery_record(subject_kind, subject_id, course_id, status, manual_override, updated_at) VALUES ('topic', ?1, ?2, 'mastered', 1, 0)", &[&t, &cid]);
+            }
+        }
+        let la = learning(&db, Some(&cid), now).unwrap();
+        let b = &la.backlog;
+        assert_eq!((b.overdue, b.due_today, b.next_7_days, b.later, b.undated, b.open), (1, 1, 1, 1, 1, 5));
+        assert_eq!(b.overdue + b.due_today + b.next_7_days + b.later + b.undated, b.open);
+        assert_eq!(la.unearned_topics, 1, "a manually set status is disclosed, not presented as earned");
+        assert_eq!(la.assessed_topics, 1);
     }
 }

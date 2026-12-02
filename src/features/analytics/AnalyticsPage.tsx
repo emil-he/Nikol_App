@@ -1,3 +1,4 @@
+import { Info } from "lucide-react";
 import { periodLabel } from "@/lib/dates";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -8,7 +9,6 @@ import { useTimezone } from "@/app/appStore";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select } from "@/components/ui/field";
 import { Card, CardHeader, EmptyState, ErrorState, Segmented, Skeleton } from "@/components/ui/misc";
-import { InlineNote } from "@/components/ui/status";
 import { cn } from "@/lib/cn";
 import { api } from "@/lib/ipc/api";
 import { qk } from "@/lib/query";
@@ -208,7 +208,10 @@ export function AnalyticsPage() {
               </Card>
             </div>
             <PlannedVsActualCard data={d} />
-            <InlineNote tone="info">Times use local days in {d.range.timezone}. Pauses and uncertain time you didn't include are not counted.</InlineNote>
+            <p className="flex items-center gap-1.5 text-caption font-normal text-fg-tertiary">
+              <Info className="size-3 shrink-0" aria-hidden />
+              Times use local days in {d.range.timezone}. Pauses and uncertain time you didn't include are not counted.
+            </p>
           </div>
         )}
         <div className="mt-6">

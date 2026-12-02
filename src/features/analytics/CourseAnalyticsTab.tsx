@@ -14,6 +14,7 @@ import { todayIn } from "@/lib/zoned";
 import { BucketBars, DailyChart } from "./charts";
 import { PlannedVsActualCard, Stat } from "./AnalyticsPage";
 import { LearningSection } from "./LearningSection";
+import { RemoveExampleButton } from "@/features/courses/ExampleCourse";
 
 type Kind = Extract<RangeKind, "week" | "month" | "semester">;
 
@@ -34,7 +35,7 @@ export function CourseAnalyticsTab({ course }: { course: Course }) {
   return (
     <div className="flex flex-col gap-8">
       {course.isExample && (
-        <Banner tone="info" title="Example course">
+        <Banner tone="info" title="Example course" actions={<RemoveExampleButton />}>
           Figures here come from the synthetic example course and are kept out of your overall analytics.
         </Banner>
       )}

@@ -12,6 +12,10 @@ const base: CalendarStatus = {
   lastError: null,
   stale: false,
   offline: false,
+  errorKind: null,
+  eventsCached: 0,
+  calendarsSynced: 0,
+  windowEndAt: null,
   syncing: false,
   pollMinutes: 5,
 };

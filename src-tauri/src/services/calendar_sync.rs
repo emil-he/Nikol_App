@@ -89,6 +89,13 @@ pub struct CalendarStatus {
     pub stale: bool,
     /// The last attempt failed for network reasons.
     pub offline: bool,
+    /// offline | rate_limited | provider — what kind of failure the last error was (None when fine).
+    pub error_kind: Option<String>,
+    /// Cached events and synced calendars across connected accounts (honest "what was synced" line).
+    pub events_cached: i64,
+    pub calendars_synced: i64,
+    /// End of the cached window (UTC ms) — the full sync looks this far ahead.
+    pub window_end_at: Option<i64>,
     pub syncing: bool,
     pub poll_minutes: i64,
 }
@@ -893,6 +900,25 @@ impl CalendarService {
         let stale = !connected.is_empty() && last_success_at.map(|t| now - t > 2 * poll_minutes * 60_000).unwrap_or(true);
         let err_text = last_error.clone().or(account_error);
         let offline = err_text.as_deref().map(|e| e.contains("Could not reach")).unwrap_or(false);
+        let error_kind = err_text.as_deref().map(|e| {
+            if e.contains("Could not reach") {
+                "offline"
+            } else if e.contains("rate-limiting") {
+                "rate_limited"
+            } else {
+                "provider"
+            }
+        });
+        let events_cached: i64 = selected.iter().map(|c| c.event_count).sum();
+        let calendars_synced = selected.iter().filter(|c| c.last_success_at.is_some()).count() as i64;
+        let last_full: Option<i64> = self.db.with(|c| {
+            Ok(c.query_row(
+                "SELECT min(s.last_full_sync_at) FROM sync_state s JOIN calendar cal ON cal.id = s.calendar_id
+                 JOIN calendar_account a ON a.id = cal.account_id WHERE a.status = 'connected' AND cal.selected = 1",
+                [],
+                |r| r.get(0),
+            )?)
+        })?;
         Ok(CalendarStatus {
             configured: cfg.is_some(),
             client_id_hint: cfg.as_ref().map(|c| {
@@ -908,6 +934,10 @@ impl CalendarService {
             last_error: err_text,
             stale,
             offline,
+            error_kind: error_kind.map(String::from),
+            events_cached,
+            calendars_synced,
+            window_end_at: last_full.map(|t| t + WINDOW_FUTURE_MS),
             syncing,
             poll_minutes,
         })

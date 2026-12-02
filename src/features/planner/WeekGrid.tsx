@@ -24,6 +24,16 @@ export function timeRange(start: number, end: number, tz: string) {
   return f.formatRange ? f.formatRange(new Date(start), new Date(end)) : `${formatTime(start, tz)}–${formatTime(end, tz)}`;
 }
 
+/** Compact "11–12:30" style range (minutes only when non-zero) for narrow calendar blocks. */
+export function compactRange(start: number, end: number, tz: string) {
+  const t = (ms: number) => {
+    const d = new Date(ms);
+    const min = Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, minute: "numeric" }).format(d));
+    return new Intl.DateTimeFormat(undefined, { timeZone: tz, hour: "numeric", minute: min ? "2-digit" : undefined }).format(d);
+  };
+  return `${t(start)}–${t(end)}`;
+}
+
 const hourFmt = new Intl.DateTimeFormat(undefined, { timeZone: "UTC", hour: "numeric" });
 function hourLabel(h: number): string {
   return hourFmt.format(new Date(Date.UTC(2000, 0, 1, h)));
@@ -388,6 +398,7 @@ function ChipBody({
   time,
   h,
   titleClass,
+  timeUnderTitle,
 }: {
   icon?: React.ReactNode;
   code?: string | null;
@@ -395,6 +406,8 @@ function ChipBody({
   time?: string | null;
   h: number;
   titleClass?: string;
+  /** Stack the time directly under the title (busy blocks) instead of pinning it to the bottom. */
+  timeUnderTitle?: boolean;
 }) {
   const short = h < 28;
   const showTime = !!time && h >= 56;
@@ -407,7 +420,7 @@ function ChipBody({
           {title}
         </span>
       </p>
-      {showTime && <p className="mt-auto truncate pb-1 font-normal tabular-nums text-fg-secondary">{time}</p>}
+      {showTime && <p className={cn("truncate font-normal tabular-nums text-fg-secondary", timeUnderTitle ? "mt-0.5" : "mt-auto pb-1")}>{time}</p>}
     </div>
   );
 }
@@ -486,7 +499,7 @@ function BusyChip({ b, style, tz, h }: { b: BusyView; style: React.CSSProperties
   return (
     <Tooltip content={`${b.label} · ${b.calendar} · ${timeRange(b.start, b.end, tz)}`}>
       <div role="note" tabIndex={-1} aria-label={`Busy, ${b.label}, ${b.calendar}, ${timeRange(b.start, b.end, tz)}`} className={cn(chipBase, "hatch-busy rounded-sm bg-block-busy text-fg-secondary")} style={style}>
-        <ChipBody icon={<CalendarDays className="mt-0.5 size-3 shrink-0" aria-hidden />} title={b.label} time={timeRange(b.start, b.end, tz)} h={h} titleClass="font-normal" />
+        <ChipBody icon={<CalendarDays className="mt-0.5 size-3 shrink-0" aria-hidden />} title={b.label} time={compactRange(b.start, b.end, tz)} h={h} titleClass="font-normal" timeUnderTitle />
       </div>
     </Tooltip>
   );

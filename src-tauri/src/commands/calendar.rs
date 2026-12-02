@@ -3,7 +3,7 @@
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::platform::calendar_runtime::{self as rt, CalendarRuntime};
 use crate::services::calendar_sync::{CalendarStatus, SyncReport};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 #[tauri::command]
@@ -42,6 +42,12 @@ pub async fn calendar_connect(app: AppHandle, runtime: State<'_, CalendarRuntime
             cancel,
         )
         .await?;
+    // The browser is frontmost after the redirect (especially on macOS): bring StudySpace back.
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
     runtime.wake_now();
     rt::emit_status(&app);
     rt::status(&app)

@@ -1,8 +1,10 @@
+import { SuggestionsInspector } from "./SuggestedTasks";
+import { fmtMonthYearKey } from "@/lib/dates";
 import * as React from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { CalendarRange, ChevronLeft, ChevronRight, CircleDotDashed, ClipboardCheck, Download, Plus, RefreshCw, Undo2 } from "lucide-react";
+import { CalendarRange, ChevronLeft, ChevronRight, CircleDotDashed, ClipboardCheck, Download, ListPlus, Plus, RefreshCw, Undo2 } from "lucide-react";
 import { Page } from "@/app/shell/AppShell";
 import { ToolbarSlot } from "@/app/shell/Toolbar";
 import { useApp, useTimezone } from "@/app/appStore";
@@ -29,6 +31,7 @@ type Panel =
   | { kind: "capacity" }
   | { kind: "new"; start: number }
   | { kind: "review"; date: string }
+  | { kind: "suggestions" }
   | null;
 
 function rangeFor(view: View, anchor: string, weekStart: number): string[] {
@@ -181,6 +184,8 @@ export function PlannerPage() {
           toast.success(p.diff.moved + p.diff.added + p.diff.removed === 0 ? "Plan confirmed" : "Plan applied", { label: "Undo", run: () => undo.mutate(p.planId) });
         }}
       />
+    ) : panel?.kind === "suggestions" ? (
+      <SuggestionsInspector onClose={() => setPanel(null)} />
     ) : panel?.kind === "capacity" && diagnostics ? (
       <CapacityInspector d={diagnostics} tz={tz} onClose={() => setPanel(null)} />
     ) : panel?.kind === "new" ? (
@@ -190,8 +195,10 @@ export function PlannerPage() {
     ) : null;
 
   // Show the grid (not the empty state) when synced calendar busy time exists.
-  const noPlanYet = st && !st.appliedPlanId && st.eligibleTasks === 0 && (data.data?.blocks.length ?? 0) === 0 && (data.data?.busy.length ?? 0) === 0;
-  const title = view === "day" ? formatKeyLong(anchor) : view === "month" ? new Intl.DateTimeFormat(undefined, { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(`${anchor.slice(0, 7)}-01T00:00:00Z`)) : formatRange(days[0]!, days[days.length - 1]!);
+  const noPlanYet =
+    st && !st.appliedPlanId && st.eligibleTasks === 0 && st.pendingRevisionItems === 0 && (data.data?.blocks.length ?? 0) === 0 && (data.data?.busy.length ?? 0) === 0;
+  const suggestions = st?.suggestionCount ?? 0;
+  const title = view === "day" ? formatKeyLong(anchor) : view === "month" ? fmtMonthYearKey(`${anchor.slice(0, 7)}-01`) : formatRange(days[0]!, days[days.length - 1]!);
 
   return (
     <Page width="fluid" className="flex h-full flex-col pb-4" aside={aside}>
@@ -255,6 +262,19 @@ export function PlannerPage() {
         </div>
 
         <CalendarStaleBanner />
+        {suggestions > 0 && !noPlanYet && panel?.kind !== "suggestions" && panel?.kind !== "preview" && (
+          <Banner
+            tone="info"
+            title={`${suggestions === 1 ? "1 suggested study task" : `${suggestions} suggested study tasks`} for upcoming assessments`}
+            actions={
+              <Button size="sm" variant="secondary" icon={<ListPlus />} onClick={() => setPanel({ kind: "suggestions" })}>
+                Review
+              </Button>
+            }
+          >
+            Reading and practice derived from each assessment's scope. Nothing is added until you confirm.
+          </Banner>
+        )}
         {st?.outOfDate && panel?.kind !== "preview" && !st.autoReplan && (
           <Banner
             tone="info"
@@ -320,17 +340,36 @@ export function PlannerPage() {
         ) : !data.data ? (
           <Skeleton className="min-h-0 flex-1" />
         ) : noPlanYet && view !== "month" ? (
-          <EmptyState
-            icon={CalendarRange}
-            title="Nothing to plan yet"
-            action={
-              <Button variant="primary" icon={<Plus />} onClick={() => navigate("/assignments")}>
-                Add a deadline or task
-              </Button>
-            }
-          >
-            Add an assessment or assignment with a deadline, then generate a plan you can review before it's applied.
-          </EmptyState>
+          suggestions > 0 ? (
+            <EmptyState
+              icon={ListPlus}
+              title="Review suggested tasks"
+              action={
+                <>
+                  <Button variant="primary" icon={<ListPlus />} onClick={() => setPanel({ kind: "suggestions" })}>
+                    Review {suggestions === 1 ? "1 suggestion" : `${suggestions} suggestions`}
+                  </Button>
+                  <Button variant="link" onClick={() => navigate("/assignments")}>
+                    Or add tasks yourself
+                  </Button>
+                </>
+              }
+            >
+              You have upcoming assessments but no study tasks yet. StudySpace suggested reading and practice from their scope — review them, then generate a plan.
+            </EmptyState>
+          ) : (
+            <EmptyState
+              icon={CalendarRange}
+              title="Nothing to plan yet"
+              action={
+                <Button variant="primary" icon={<Plus />} onClick={() => navigate("/assignments")}>
+                  Add a deadline or task
+                </Button>
+              }
+            >
+              Add an assessment or assignment with a deadline, then generate a plan you can review before it's applied.
+            </EmptyState>
+          )
         ) : view === "month" ? (
           <MonthView
             days={days}

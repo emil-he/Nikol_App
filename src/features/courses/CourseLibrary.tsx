@@ -1,3 +1,4 @@
+import { TryExampleCourse } from "./ExampleCourse";
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -114,9 +115,12 @@ export function CourseLibrary() {
           icon={Library}
           title="No courses yet"
           action={
-            <Button variant="primary" icon={<Plus />} onClick={() => setPanel({ mode: "new" })}>
-              New course
-            </Button>
+            <>
+              <Button variant="primary" icon={<Plus />} onClick={() => setPanel({ mode: "new" })}>
+                New course
+              </Button>
+              <TryExampleCourse />
+            </>
           }
         >
           Add a course to collect its materials, practice questions and deadlines in one place.

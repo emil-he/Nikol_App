@@ -1,3 +1,5 @@
+import { fmtDate, fmtDateTime, fmtLongDate, fmtTime } from "./dates";
+
 /**
  * Display formatting. Durations are integer seconds and are rounded only here,
  * at display time (DESIGN_SYSTEM §3.3, spec §13).
@@ -67,28 +69,14 @@ function dtf(tz: string | undefined, opts: Intl.DateTimeFormatOptions) {
   return new Intl.DateTimeFormat(undefined, { timeZone: tz, ...opts });
 }
 
-/** "Thu 12 Dec" */
-export function formatDate(ms: number, tz?: string): string {
-  const parts = dtf(tz, { weekday: "short", day: "numeric", month: "short" }).formatToParts(new Date(ms));
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-  return `${get("weekday")} ${get("day")} ${get("month")}`;
-}
-
-/** "Thursday, 12 December" */
-export function formatLongDate(ms: number, tz?: string): string {
-  const parts = dtf(tz, { weekday: "long", day: "numeric", month: "long" }).formatToParts(new Date(ms));
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-  return `${get("weekday")}, ${get("day")} ${get("month")}`;
-}
-
+// Dates and times: thin aliases over the single locale-aware module `lib/dates.ts`.
+/** "Thu, Dec 12" (en-US) / "Thu 12 Dec" (en-GB) — the OS locale decides the order. */
+export const formatDate = fmtDate;
+/** "Thursday, December 12". */
+export const formatLongDate = fmtLongDate;
 /** "14:05" or "2:05 PM" depending on locale. */
-export function formatTime(ms: number, tz?: string): string {
-  return dtf(tz, { hour: "numeric", minute: "2-digit" }).format(new Date(ms));
-}
-
-export function formatDateTime(ms: number, tz?: string): string {
-  return `${formatDate(ms, tz)} ${formatTime(ms, tz)}`;
-}
+export const formatTime = fmtTime;
+export const formatDateTime = fmtDateTime;
 
 /** Local date key "YYYY-MM-DD" for an instant in a time zone. */
 export function localDateKey(ms: number, tz?: string): string {

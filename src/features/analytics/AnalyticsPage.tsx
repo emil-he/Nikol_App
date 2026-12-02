@@ -1,3 +1,4 @@
+import { periodLabel } from "@/lib/dates";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChartNoAxesColumn, ChevronLeft, ChevronRight } from "lucide-react";
@@ -18,7 +19,7 @@ import { todayIn } from "@/lib/zoned";
 import { BucketBars, CourseShareBar, DailyChart } from "./charts";
 import { LearningAnalyticsSlot } from "./LearningAnalyticsSlot";
 
-function Stat({ label, value, sub, muted }: { label: string; value: string; sub?: string; muted?: boolean }) {
+export function Stat({ label, value, sub, muted }: { label: string; value: string; sub?: string; muted?: boolean }) {
   return (
     <div className="rounded-lg border border-line bg-surface px-4 py-3">
       <p className="text-caption text-fg-secondary">{label}</p>
@@ -28,7 +29,7 @@ function Stat({ label, value, sub, muted }: { label: string; value: string; sub?
   );
 }
 
-function PlannedVsActualCard({ data }: { data: TimeAnalytics }) {
+export function PlannedVsActualCard({ data }: { data: TimeAnalytics }) {
   const p = data.plannedVsActual;
   return (
     <Card>
@@ -104,7 +105,7 @@ export function AnalyticsPage() {
             <Button size="icon-sm" variant="ghost" aria-label="Previous period" onClick={() => setAnchor(shiftAnchor(anchor, kind, -1))}>
               <ChevronLeft />
             </Button>
-            <span className="min-w-44 text-center text-callout font-medium tabular-nums text-fg">{d?.range.label ?? " "}</span>
+            <span className="min-w-44 text-center text-callout font-medium tabular-nums text-fg">{d?.range ? periodLabel(d.range) : " "}</span>
             <Button size="icon-sm" variant="ghost" aria-label="Next period" onClick={() => setAnchor(shiftAnchor(anchor, kind, 1))}>
               <ChevronRight />
             </Button>

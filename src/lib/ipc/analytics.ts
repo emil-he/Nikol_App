@@ -11,6 +11,8 @@ export interface RangeSpec {
   end?: string | null;
   semesterId?: string | null;
   includeArchived?: boolean;
+  /** Restrict to one course (Course › Analytics). Global views exclude the example course. */
+  courseId?: string | null;
 }
 export interface ResolvedRange {
   kind: RangeKind;

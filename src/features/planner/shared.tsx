@@ -1,3 +1,4 @@
+import { fmtDateKey, fmtMonthYearKey } from "@/lib/dates";
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Ban, CalendarClock, CalendarDays, ChevronLeft, ChevronRight, Circle, CircleCheck, CircleEllipsis, Hourglass, Inbox, SkipForward, X } from "lucide-react";
@@ -65,7 +66,7 @@ export function DurationInput({ valueS, onChange, id, label }: { valueS: number;
 
 /** One date style for the app (design review #3, P2-4): "Mon, Dec 7" in the user's locale. */
 export function formatDayKey(key: string): string {
-  return new Intl.DateTimeFormat(undefined, { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }).format(new Date(`${key}T12:00:00Z`));
+  return fmtDateKey(key);
 }
 
 /** Token-styled date picker (replaces the native date input, which WebKit renders unstyled). */
@@ -86,7 +87,7 @@ export function DatePicker({ value, onChange, id, label, className, clearable }:
     const t = new Date(Date.UTC(y!, m! - 1 + d, 1));
     setMonth(`${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}`);
   };
-  const monthLabel = new Intl.DateTimeFormat(undefined, { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(`${first}T12:00:00Z`));
+  const monthLabel = fmtMonthYearKey(first);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <span className={cn("relative inline-flex", className)}>

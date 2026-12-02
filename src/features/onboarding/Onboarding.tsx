@@ -1,3 +1,4 @@
+import { TryExampleCourse } from "@/features/courses/ExampleCourse";
 import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, HardDrive, Lock, ShieldCheck, Wallet } from "lucide-react";
@@ -132,7 +133,12 @@ export function Onboarding() {
                     <Check className="size-4 text-success-fg" aria-hidden /> Course created. You can add more from the Courses page.
                   </p>
                 ) : (
-                  <CourseForm submitLabel="Create course" onDone={() => setCourseCreated(true)} />
+                  <>
+                    <CourseForm submitLabel="Create course" onDone={() => setCourseCreated(true)} />
+                    <div className="mt-4 border-t border-line-subtle pt-4">
+                      <TryExampleCourse stay onCreated={() => setCourseCreated(true)} />
+                    </div>
+                  </>
                 )}
               </div>
             </section>

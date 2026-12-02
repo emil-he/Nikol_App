@@ -18,7 +18,7 @@ Evidence terms:
 | 2 | Timer, history, tray/menu bar, manual/split sessions, time analytics | Done | Implemented + verified (Windows); macOS menu-bar code compiles and its tests pass on CI | Real-Mac behaviour; real laptop sleep (simulated clock only) |
 | 3 | Assessments, assignments, tasks, deterministic scheduler, planner | Done | Implemented + verified (Windows); T16–T20 | Drag-and-drop has no automated tests (Playwright not approved) |
 | 4 | Google Calendar read-only sync | Done (mocked) | Implemented; T21–T23 against a scripted fake Google | **Pending-live:** owner's Google Cloud client; 7-day Testing-mode expiry in practice |
-| 5 | Documents, FTS5 retrieval, AI provider layer, tutor | Done | Implemented + verified with the demo provider; PDF.js and KaTeX rechecked under the Phase 7 CSP (Phase 8) | **Pending-live:** in-app ChatGPT sign-in, live tutor answer, json_schema capability, revocation |
+| 5 | Documents, FTS5 retrieval, AI provider layer, tutor | Done | Implemented + verified with the demo provider; PDF.js and KaTeX rechecked under the Phase 7 CSP (Phase 8) | **Verified live 2026-12-02:** in-app sign-in (after fixing the Windows Credential Manager size limit), tutor, topic suggestions, generation, grading, json_schema supported, revocation — AI_INTEGRATION.md §10 |
 | 6 | Rounds, questions, grading, attempt types, mastery, revision queue | Done (mocked AI) | Implemented + verified (demo provider); T05, T07, T08, T09, T11 | Live grading via ChatGPT; exam simulation (P1, future) |
 | 7 | Cheat sheets, Add to cheat sheet, Markdown export, backup/restore | Done | Implemented + verified (Windows backup + restore); T10, T24, T28 | Restore on a different physical machine; macOS file dialogs |
 | 8 | Adaptive feedback loop, dashboard, learning analytics, integration | Done | Implemented + tested (integrated loop) + verified in the app | Grade calculator (P1) not built |
@@ -140,9 +140,9 @@ Correction recorded 2026-12-02: earlier frontend totals reported on `main` (29, 
 - macOS 12 WebKit (container-query fallback); VoiceOver.
 
 ### Pending live (owner account or credentials)
-- In-app **Continue with ChatGPT** → live tutor, generation, grading; whether `json_schema` structured output is supported; revocation on disconnect. (Standalone PoC verified 2026-12-01.)
+- ~~In-app ChatGPT~~ — **verified live 2026-12-02** (AI_INTEGRATION.md §10). Remaining: usage-limit error path; macOS Keychain on a real Mac.
 - **Google Calendar** with the owner's Desktop OAuth client (testing-mode 7-day expiry in practice).
-- First run of `release.yml` (push tag `v0.9.0`) and publishing the draft.
+- `release.yml` first run: tag `v0.9.0` pushed 2026-12-02 (predates the Windows keychain fix — its Windows installer cannot store sign-ins; macOS build unaffected). Publishing a draft is the owner's choice.
 
 ### Known limitations / future work
 - Timed exam simulation (spec §7.3, P1).

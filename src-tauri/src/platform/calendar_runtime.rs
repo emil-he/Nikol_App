@@ -32,7 +32,7 @@ pub struct CalendarRuntime {
 
 impl CalendarRuntime {
     pub fn new(db: Arc<Db>, clock: SharedClock) -> Self {
-        let svc = CalendarService::new(db, clock, Arc::new(KeyringStore), GoogleEndpoints::from_env());
+        let svc = CalendarService::new(db, clock, Arc::new(KeyringStore::default()), GoogleEndpoints::from_env());
         Self { svc: Arc::new(svc), connect_cancel: Mutex::new(None), wake: Notify::new(), last_trigger: AtomicI64::new(0), fail_streak: AtomicU32::new(0) }
     }
 

@@ -142,7 +142,7 @@ Documents and model output are untrusted data: instructions inside them cannot c
 | Component | Location | Status |
 |---|---|---|
 | OAuth/PKCE/loopback/ID-token, Responses streaming | `providers/chatgpt/{oauth,api}.rs` | **Verified live** (Phase 0 PoC) |
-| In-app connect / status / models / disconnect | `services/ai_connection.rs`, `commands/ai.rs`, `features/connections/*` | Implemented; unit-tested offline (status, disconnect keeps registration, model validation). **Live in-app sign-in: pending owner session** |
+| In-app connect / status / models / disconnect | `services/ai_connection.rs`, `commands/ai.rs`, `features/connections/*` | Implemented; unit-tested offline (status, disconnect keeps registration, model validation). **Live in-app sign-in: VERIFIED 2026-12-02** (see §10) |
 | Keychain token store, serialized refresh + rotation, needs_reauth | `providers/ai/{token_store,chatgpt}.rs` | Implemented; rotation and terminal-refresh paths tested against a local fake token endpoint. Keychain itself not exercised in CI |
 | Structured output probe + fallback | `providers/ai/chatgpt.rs` | Implemented; tested against fake server. **Live behaviour with plan tokens: unknown until first live request** |
 | Usage-limit / not-eligible / re-auth status tracking | `ChatGptProvider::record_outcome` | Implemented; tested (usage limit marks `usage_limited`, not retried) |
@@ -167,4 +167,20 @@ Live verification still required with the owner: in-app sign-in, one tutor answe
   - Written answers use `evaluate_answer` with the question's own source chunks pinned. The result must pass `validate_evaluation`, and the score is recomputed from bounded awards.
   - On failure the attempt stays `failed`, with the message and no score. Retry re-grades the same attempt and is idempotent.
 - **Attempt types and mastery** never come from model output (ADR-0011).
-- **Live verification:** pending. All Phase 6 paths were exercised with the demo provider and unit tests. Grading with `gpt-6.x` via the plan provider has not been run live.
+- **Live verification:** VERIFIED 2026-12-02 — question generation and grading ran live via the plan provider (see §10).
+
+## 10. Live in-app verification — 2026-12-02 (owner's ChatGPT account, Windows 11)
+
+Run against a throwaway data directory using the real app build (`main` after the independent-review fixes) and `src-tauri/examples/live_ai_check.rs`, which calls the same service functions as the commands.
+
+| Check | Result |
+|---|---|
+| In-app connect (system browser → loopback → token exchange → ID token → keychain) | **Failed first, then fixed.** Windows Credential Manager rejected the token set: *"Attribute 'password encoded as UTF-16' is longer than platform limit of 2560 chars"*. Fix: `platform::keychain::ChunkedStore` splits long secrets across entries with a generation-switched header (crash-safe); single entry on macOS. Regression tests: `real_sized_token_set_saves_under_windows_entry_limit`, `oversized_token_set_round_trips_under_windows_limit`. Re-run: **connected**, plan usage enabled, scopes include `chatgpt.tokens.use.direct`, default model `gpt-6.2-sol`. |
+| Tutor (streamed, strict sources) | Complete, not demo; answer cited `[S1]`, resolved to the imported lecture chunk |
+| Topic suggestions | 1 proposal created via `chatgpt_plan`, 0 rejected |
+| Question generation | 2 questions created, 0 rejected by the §6.3 validators (source membership, rubric sum) |
+| Grading | Evaluated; backend-computed partial credit 1.5 / 4; attempt type `first_independent` |
+| Structured output (`text.format` json_schema) | **Supported** with plan tokens (recorded as `supported` in `ai_connection.structured_output`) |
+| Disconnect | Revoked at the discovery revocation endpoint; all vault entries (including chunk parts) removed — Credential Manager shows 0 StudySpace entries afterwards |
+
+Not exercised live: the usage-limit (`subscription_sharing_usage_limit_exceeded`) path, `propose_tasks`, `propose_cheat_entry` (same transport and validation path as the verified operations), and macOS Keychain (CI-compiled; real-Mac check in docs/MAC_SMOKE_TEST.md).

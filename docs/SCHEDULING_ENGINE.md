@@ -1,6 +1,6 @@
 # StudySpace — Scheduling Engine
 
-**Status:** design (Phase 3). Implemented so far: availability rules/exceptions (`services/availability.rs`), time-zone primitives (`domain/time.rs`), planning revision counter (`services/planning_revision.rs`), schema (`plan_version`, `schedule_block`, `study_task`, `task_dependency`).
+**Status:** implemented (Phase 3, 2026-12-01) in `domain/intervals.rs`, `domain/availability.rs`, `domain/scheduler.rs` and `services/planner.rs`; unit-tested (see TEST_PLAN.md). §11 lists where the implementation refines or corrects the original design below.
 
 The engine is a **deterministic greedy scheduler** (spec §10.3). The AI may *propose tasks*; it never produces timestamps. All weights below are **tunable defaults, not validated educational predictions**, and estimated workload is inherently uncertain — the UI says so.
 
@@ -172,3 +172,26 @@ Any transaction that changes planning inputs calls `planning_revision::bump(reas
 | E7 | Apply preview computed at revision 41 when revision is now 42; apply the same preview twice | First ⇒ `stale_revision`; re-preview, apply twice ⇒ second returns the same applied result (T20) |
 | E8 | Run `plan` twice on identical input | Identical blocks, diagnostics and `input_hash` |
 | E9 | Study window 08:00–12:00 on the DST spring-forward day in Europe/Amsterdam | Capacity counts real elapsed time; no block starts at a nonexistent local time |
+
+## 11. Implementation notes and corrections (Phase 3)
+
+These refine the design above; where they conflict, this section is authoritative.
+
+| Topic | Implemented behaviour | Why |
+|---|---|---|
+| Final review (§5.3) | Not synthesized per plan. The assessment service maintains one real `study_task` per assessment (`task_type = final_review`, `origin = system`, release `due − 72 h`, deadline `due`), updated when the assessment changes; set to `cancelled` when the buffer is 0 or the assessment is done/removed. | `schedule_block.task_id` is a foreign key, so planned review time needs a real task; progress made on it survives edits (remaining shrinks by the estimate delta). |
+| Frozen vs re-plannable blocks | Re-plannable = `planned`, unlocked, `origin = scheduler`, `start ≥ now`. Everything else that occupies time (`planned`/`in_progress`/`completed`) is frozen. Future frozen `planned`/`in_progress` blocks are **deducted from their task's remaining work**. `skipped`, `missed`, `superseded`, `cancelled` occupy nothing. | Locked/manual blocks are a commitment of time to that task, so the engine must not plan it twice. |
+| Break buffers | Applied by padding frozen future blocks and every placed block by `break_minutes` on both sides before carving free time. | Single mechanism; no double subtraction (interval union). |
+| Daily cap | `cap(d) = max/day − Σ frozen block time on d` (including today's completed blocks, split at local midnight). | Matches §3.5. |
+| Capacity bound (§4) | `C(t)` sums **usable** fragments only: per-day free fragments `≥ min_block`, truncated to the day's cap in chronological order. Deadlines beyond the horizon are excluded from the prefix check and reported as an assumption. | Fragments shorter than a block can never hold work; counting them overstated capacity. |
+| `heuristic_gap_s` (§7) | `Σ unscheduled deadline-bound − max_k shortfall(d_k)` (not the sum of shortfalls). | Prefix shortfalls are cumulative; summing them double counts. |
+| Fit rule (§6) | Splittable: `len = min(remaining, max_block, fragment, cap_left, dl − cursor)`; if that would leave `0 < rest < min_block`, `len` is shortened so the rest is usable. Non-splittable tasks need one slot ≥ remaining and **may exceed `max_block`** (one sitting is the user's explicit constraint). When nothing fits at the cursor, the engine skips to the next free sub-fragment instead of abandoning the piece. | Avoids unusable remainders; non-splittable work longer than max block would otherwise be impossible by construction. |
+| Preferred hours | Within each day, free time inside `[preferred_start, preferred_end)` is filled first, then the rest; prerequisite timing is still checked against real time. | §6. |
+| Stability | A current block is preserved only if its task is eligible with enough remaining, it has **no eligible prerequisites**, it lies inside one local day, inside current free time, before the effective deadline, after release, and within the cap. Then a fresh run is compared (fewer unscheduled deadline-bound minutes wins; tie → stable). | Prerequisite ordering for preserved blocks would need re-validation across runs; re-allocating dependent work is simpler and still deterministic. |
+| Missed blocks | `planned` blocks with `end ≤ now` become `missed` at preview time and when the end-of-day review is opened. This doesn't bump the planning revision. `status.out_of_date` is also true while unprocessed missed blocks exist. | A preview must not invalidate itself. |
+| Apply | Doesn't bump the revision (blocks are outputs, not inputs). A preview with any new block that starts before `now` at apply time is rejected as `stale_revision`. Applying records `{prior, inserted}` in `prior_blocks_json` for undo. Tasks with new blocks move `backlog/ready → scheduled`. | T20, undo. |
+| Manual operations | Create/move/resize require `start ≥ now`, ≤ 12 h, and no overlap with protected rules, calendar busy time or other occupying blocks; a violation returns `conflict` with the overlapping labels (the UI opens the inspector; nothing moves). Moving a scheduler block changes `origin` to `manual` (frozen). Lock/skip/complete/move bump the revision. *Mark done* reduces the task's remaining estimate by the elapsed block length and never completes the task. | Spec §10.4, §10.2. |
+| Calendar busy (§3.4) | Implemented in `services::planner::busy_from_events`: skip cancelled, transparent, declined; tentative only if `tentative_busy`; all-day only if `all_day_busy` (local days `[start_date, end_date)` in the event/calendar zone); `privacy_generic` shows "Busy". Only `selected`, non-app-owned calendars of non-disconnected accounts. | Phase 4 fills `calendar_event`. |
+| Validator | Runs on every result; any violation (overlap, outside windows, past, after deadline, before a prerequisite, cap exceeded) rejects the plan with an internal error. Never persisted. | §7. |
+| Debounce | Renderer-side: planner status polls every 15 s; automatic replans (only with `autoReplan`) wait 2 s after the last revision change. | §9. |
+| DST in the UI | `src/features/planner/zoned.ts` mirrors `domain/time.rs`: nonexistent local times resolve to the first valid instant after the gap; ambiguous ones to the earlier instant (tested). | Same answers in Rust and TypeScript. |

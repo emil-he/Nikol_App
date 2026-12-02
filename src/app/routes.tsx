@@ -7,6 +7,8 @@ import { CourseWorkspace } from "@/features/courses/CourseWorkspace";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { TimerPage } from "@/features/timer/TimerPage";
 import { AnalyticsPage } from "@/features/analytics/AnalyticsPage";
+import { PlannerPage } from "@/features/planner/PlannerPage";
+import { AssignmentsPage } from "@/features/planner/AssignmentsPage";
 import { useApp } from "./appStore";
 
 function Landing() {
@@ -23,8 +25,8 @@ export const router = createHashRouter([
       { path: "/courses", element: <CourseLibrary /> },
       { path: "/courses/:courseId", element: <CourseWorkspace /> },
       { path: "/courses/:courseId/:tab", element: <CourseWorkspace /> },
-      { path: "/planner", element: <Interim title="Planner" /> },
-      { path: "/assignments", element: <Interim title="Assignments" /> },
+      { path: "/planner", element: <PlannerPage /> },
+      { path: "/assignments", element: <AssignmentsPage /> },
       { path: "/timer", element: <TimerPage /> },
       { path: "/analytics", element: <AnalyticsPage /> },
       { path: "/revision", element: <Interim title="Revision" /> },

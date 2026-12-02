@@ -10,7 +10,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 /// Ordered list of embedded migrations. Never edit a shipped migration; append a new one.
-pub const MIGRATIONS: &[(i64, &str)] = &[(1, include_str!("../../migrations/0001_initial.sql"))];
+pub const MIGRATIONS: &[(i64, &str)] = &[
+    (1, include_str!("../../migrations/0001_initial.sql")),
+    (2, include_str!("../../migrations/0002_planning.sql")),
+];
 
 pub fn latest_schema_version() -> i64 {
     MIGRATIONS.last().map(|(v, _)| *v).unwrap_or(0)
@@ -151,6 +154,38 @@ mod tests {
         let db = Db::open(&path, Some(&backups)).unwrap();
         assert_eq!(db.schema_version().unwrap(), latest_schema_version());
         assert!(!backups.exists() || std::fs::read_dir(&backups).unwrap().next().is_none());
+    }
+
+    /// Upgrade path: a v1 database with data migrates to the latest schema, keeps its
+    /// rows, and gets a pre-migration backup.
+    #[test]
+    fn upgrades_v1_database_preserving_data_with_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.sqlite3");
+        let backups = dir.path().join("backups");
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(MIGRATIONS[0].1).unwrap();
+            c.pragma_update(None, "user_version", 1).unwrap();
+            c.execute(
+                "INSERT INTO course(id, code, title, color, created_at, updated_at) VALUES ('c1', 'FIN301', 'Finance', 'ink', 0, 0)",
+                [],
+            )
+            .unwrap();
+        }
+        let db = Db::open(&path, Some(&backups)).unwrap();
+        assert_eq!(db.schema_version().unwrap(), latest_schema_version());
+        let code: String = db.with(|c| Ok(c.query_row("SELECT code FROM course WHERE id = 'c1'", [], |r| r.get(0))?)).unwrap();
+        assert_eq!(code, "FIN301");
+        let n_backups = std::fs::read_dir(&backups).unwrap().count();
+        assert_eq!(n_backups, 1);
+    }
+
+    #[test]
+    fn migration_versions_are_contiguous() {
+        for (i, (v, _)) in MIGRATIONS.iter().enumerate() {
+            assert_eq!(*v, i as i64 + 1, "migration versions must be 1..=N without gaps");
+        }
     }
 
     #[test]

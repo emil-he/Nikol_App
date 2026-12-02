@@ -129,7 +129,13 @@
 - Each migration runs in an EXCLUSIVE transaction and sets `user_version` in the same transaction (crash ⇒ rollback, T28).
 - Before migrating an existing database (`user_version > 0`), a consistent copy is written with the **SQLite backup API** to `<data>/backups/pre-migration-v{N}-{timestamp}.sqlite3`.
 - A database with a **newer** schema than the app supports is refused with a clear error (tested).
-- Upgrade tests from every previous version are required once version 2 exists.
+- Versions are contiguous `1..=N` (enforced by `migration_versions_are_contiguous`).
+- Upgrade path tested: a v1 database with data migrates to latest, keeps rows and writes a backup (`upgrades_v1_database_preserving_data_with_backup`).
+
+| Version | File | Adds |
+|---|---|---|
+| 1 | `0001_initial.sql` | Full baseline schema |
+| 2 | `0002_planning.sql` | `assignment_milestone`; planning indexes on `study_task(assessment_id)`, `study_task(assignment_id)`, `plan_version(status, generated_at)` (Phase 3) |
 
 ## 5. Backup and restore (planned, Phase 7/9)
 

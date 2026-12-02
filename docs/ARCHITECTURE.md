@@ -123,7 +123,7 @@ All long operations must be cancellable and leave state recoverable.
 - `APIKeyProvider` — **deferred, not implemented**; would require explicit owner authorization and cost disclosure.
 - The model proposes content; deterministic services validate, score and persist. No model-controlled writes or tool execution.
 
-## 9. Window, tray and lifecycle (planned)
+## 9. Window, tray and lifecycle (implemented in Phase 2, see §11)
 
 - Single instance (`tauri-plugin-single-instance`, implemented): a second launch focuses the existing window.
 - Tray / macOS menu-bar extra with timer start/pause/resume/stop (Phase 2). Closing the window while a timer runs follows `preferences.timer.closeToTray` (`null` ⇒ ask once). Quitting persists timer state for recovery. No auto-start.
@@ -147,3 +147,19 @@ All long operations must be cancellable and leave state recoverable.
 | Background loops | `platform::tray::start_background` | Startup recovery (`app_not_running` gap), checkpoint every `checkpointSeconds` (gap `suspended` if wall delta > `gapThresholdSeconds`, `clock_jump` if time went backwards), 1 s tray ticker from an in-memory snapshot (no DB reads). |
 | Events | `timer://state` (full `TimerState`), `timer://needs-save` (tray stop), `app://close-requested` | Frontend bridge: `src/features/timer/useTimer.ts` (`useTimerBridge`, mounted by `TimerPill`). |
 | Frontend | `src/features/timer/*`, `src/features/analytics/*`, `src/lib/ipc/{timer,analytics}.ts`, `src/lib/zoned.ts` | Display = `netS + (Date.now() − snapshotAt)` while running; intervals only repaint. `zoned.ts` converts wall time in the settings zone ↔ UTC for `datetime-local` inputs (DST rules match the backend). |
+## 12. Planning (Phase 3)
+
+```text
+features/planner/*  --IPC (src/lib/ipc/planner.ts)-->  commands/planner.rs
+        services/{assessments,assignments,tasks}.rs   CRUD, integrity, planning_revision::bump
+        services/planner.rs  load_input(DB) --> domain/scheduler::plan (pure) --> PlanResult
+                 ^ domain/availability::expand (rules -> UTC, DST-safe)
+                 ^ busy_from_events (calendar_event cache, filled by Phase 4)
+        plan_version (preview -> applied | discarded | superseded | undone) + schedule_block
+```
+
+- **Purity boundary:** `domain/scheduler.rs`, `domain/intervals.rs` and `domain/availability.rs` take plain data (UTC ms, rules, blocks, tasks). They never read the clock or the DB, so they are deterministic and unit-tested in isolation.
+- **Plan lifecycle:** a preview stores the proposal, diff and diagnostics with the `planning_revision` it was computed from. Apply rejects stale previews and is idempotent. Undo restores the prior future blocks that are still valid and reports the rest. Details: `SCHEDULING_ENGINE.md` §8 and §11.
+- **Assessments → tasks:** each assessment with a final-review buffer owns one system `final_review` task, kept in sync on save.
+- **Planner UI:** a custom grid (ADR-0005) in `WeekGrid.tsx`, with pure layout helpers in `geometry.ts` and settings-time-zone conversions in `zoned.ts` (DST parity with `domain/time.rs`). Month and agenda views live in `PlannerViews.tsx`. `PlannerInspector.tsx` holds the inspector panels: block details, preview diff, feasibility, new block, end-of-day review.
+- **Timer hook:** the planner's *Start timer* button calls the `timer_start` command by name (`{ input: { title, courseId, taskId, plannedBlockId, activity } }`). It hides itself if the command is absent. The argument shape must be reconciled with Phase 2's command at merge.

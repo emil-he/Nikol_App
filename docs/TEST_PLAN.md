@@ -51,11 +51,11 @@ Live: SIWC proof of concept run once, 2026-12-01 — verified (see [AI_INTEGRATI
 | T13 | Two windows start timer | Schema `UNIQUE(active_slot)` ✔; service-level double start · integration | Partial |
 | T14 | Split 180 min → 60/120 | `services::timer` segments + `domain::analytics` · unit | Planned |
 | T15 | Study across midnight/DST | `domain::time::split_at_local_midnight` ✔ + analytics aggregation | Partial |
-| T16 | 24 h capacity vs 32 h work ⇒ ≥ 8 h shortfall | `domain::scheduler` (E1) · unit | Planned |
-| T17 | Early deadline overloaded | `domain::scheduler` (E2) · unit | Planned |
-| T18 | Locked block vs new meeting | `domain::scheduler` (E4) · unit | Planned |
-| T19 | Dependency cycle | `domain::scheduler` (E6) · unit | Planned |
-| T20 | Stale / double apply | `services::planner` (E7) · integration | Planned |
+| T16 | 24 h capacity vs 32 h work ⇒ ≥ 8 h shortfall | `domain::scheduler::tests::t16_capacity_shortfall_24h_vs_32h` · unit | **Passing** (Phase 3) |
+| T17 | Early deadline overloaded | `domain::scheduler::tests::t17_early_deadline_flagged_despite_total_capacity` · unit | **Passing** (Phase 3) |
+| T18 | Locked block vs new meeting | `domain::scheduler::tests::t18_*`, `services::planner::tests::meeting_moves_block_and_locked_block_becomes_conflict` | **Passing** (Phase 3) |
+| T19 | Dependency cycle | `domain::scheduler::tests::t19_cycle_rejected`, `services::tasks::tests::t19_dependency_cycle_rejected_without_corruption` | **Passing** (Phase 3) |
+| T20 | Stale / double apply | `services::planner::tests::preview_apply_is_idempotent_and_stale_previews_are_rejected` · integration (in-memory SQLite) | **Passing** (Phase 3) |
 | T21 | Google recurrence exception/deletion/transparent | `services::calendar_sync` busy normalization · unit with fixtures | Planned |
 | T22 | Paginated sync failure / 410 | `services::calendar_sync` with mocked HTTP · integration | Planned |
 | T23 | Disconnect Google | `services::calendar_sync` · integration | Planned |
@@ -103,3 +103,18 @@ UI (all states: empty, loading, error, offline) · persistence · server-side va
 | Frontend derivation | `src/lib/zoned.test.ts` (zone round-trip incl. DST gap/overlap, live seconds only while running, formatting, percent rounding, anchor shifting) | Vitest |
 
 Not automated: tray/menu-bar behaviour, close-to-tray dialog, sleep/wake on real hardware (manual checks; macOS menu bar requires a real Mac).
+## 7. Phase 3 tests (planning) — 2026-12-01
+
+`cargo test` (Phase 3 worktree branch, Windows): **57 passed**. `npx vitest run`: **6 passed**.
+
+| Area | Tests | What they prove |
+|---|---|---|
+| Interval algebra | `domain::intervals::tests::*` (3) | normalize/subtract/intersect correctness incl. touching and multi-cut cases |
+| Availability expansion | `domain::availability::tests::*` (3) | weekday filters, sleep across midnight, day-off/busy/available exceptions, DST spring-forward window = 3 real hours |
+| Scheduler | `domain::scheduler::tests::*` (12) | T16, T17, T18, T19; EDF + caps + breaks; determinism (byte-identical JSON); prerequisite ordering; E3: a meeting moves an unlocked block only when a valid slot exists, otherwise it's unscheduled; E5: a completed block is frozen and counted in the daily cap; unsplittable work; DST day; capacity bound vs heuristic gap |
+| Assessments | `services::assessments::tests::*` (3) | date-only cutoff stored and resolved in the settings zone; scope of 4 of 12 chapters; editing the due date bumps the revision and syncs the final-review task; cross-course scope rejected |
+| Assignments / tasks | `services::assignments::tests::*`, `services::tasks::tests::*` (4) | milestones; T19 at write time without corrupting existing edges; cross-course prerequisite rejected; remaining ≤ estimate; completing a task cancels its future planned blocks |
+| Planner service | `services::planner::tests::*` (6) | T20 stale/idempotent apply; re-preview preserves every block; Google-busy normalization (transparent/declined/cancelled/tentative/all-day/privacy); meeting → moved, locked → conflict; completed block never rewritten; undo; manual move into a class → `conflict` with label; ICS escaping and path validation |
+| Frontend | `src/features/planner/geometry.test.ts` (6) | zoned wall-time round trips, DST parity with Rust, week start, day clipping, deterministic lanes, visible hours and pixel mapping |
+
+Not automated yet: drag-and-drop interaction tests (need Playwright, deferred pending owner approval) and real-Mac rendering.

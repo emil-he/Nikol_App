@@ -78,7 +78,11 @@ function ToastView({ item }: { item: ToastItem }) {
 export function Toaster() {
   const items = useToasts((s) => s.items);
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex flex-col gap-2 [&>*]:pointer-events-auto" aria-live="polite">
+    <div
+      className="pointer-events-none fixed bottom-4 z-[60] flex flex-col gap-2 [&>*]:pointer-events-auto"
+      style={{ right: "calc(var(--inspector-w, 0px) + 16px)" }}
+      aria-live="polite"
+    >
       {items.map((t) => (
         <ToastView key={t.id} item={t} />
       ))}

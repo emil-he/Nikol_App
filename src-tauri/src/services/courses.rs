@@ -581,6 +581,7 @@ pub fn course_delete_permanently(db: &Db, id: &str, confirm_code: &str) -> AppRe
             "DELETE FROM task_dependency WHERE task_id IN (SELECT id FROM study_task WHERE course_id = ?1)
                 OR prerequisite_id IN (SELECT id FROM study_task WHERE course_id = ?1)",
             "DELETE FROM study_task WHERE course_id = ?1",
+            "DELETE FROM assignment_milestone WHERE assignment_id IN (SELECT id FROM assignment WHERE course_id = ?1)",
             "DELETE FROM assignment WHERE course_id = ?1",
             "DELETE FROM assessment WHERE course_id = ?1",
             "DELETE FROM document_chunk WHERE course_id = ?1",
@@ -978,6 +979,28 @@ mod tests {
             .unwrap();
         assert_eq!(n, 1);
         assert!(course.is_none());
+    }
+
+    #[test]
+    fn permanent_delete_removes_planning_records_with_milestones() {
+        let db = Db::open_in_memory().unwrap();
+        let clock = FixedClock::new(0);
+        let a = course_create(&db, &clock, input("FIN301")).unwrap();
+        db.with(|c| {
+            c.execute(
+                "INSERT INTO assignment(id, course_id, title, due_at, timezone, created_at, updated_at) VALUES ('as1', ?1, 'Essay', 1, 'UTC', 0, 0)",
+                [&a.id],
+            )?;
+            c.execute(
+                "INSERT INTO assignment_milestone(id, assignment_id, title, created_at, updated_at) VALUES ('m1', 'as1', 'Outline', 0, 0)",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        course_delete_permanently(&db, &a.id, "FIN301").unwrap();
+        let left: i64 = db.with(|c| Ok(c.query_row("SELECT count(*) FROM assignment_milestone", [], |r| r.get(0))?)).unwrap();
+        assert_eq!(left, 0);
     }
 
     #[test]

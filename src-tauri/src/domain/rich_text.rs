@@ -21,6 +21,8 @@ const ALLOWED: &[&str] = &[
     "p", "br", "strong", "b", "em", "i", "u", "s", "code", "pre", "blockquote", "ul", "ol", "li", "h2", "h3", "h4", "a", "span", "div", "hr",
 ];
 const VOID: &[&str] = &["br", "hr"];
+/// Dangerous elements that are void in HTML (no end tag): drop only the element.
+const DROP_VOID: &[&str] = &["embed", "frame"];
 const BLOCK: &[&str] = &["p", "pre", "blockquote", "ul", "ol", "li", "h2", "h3", "h4", "div", "hr", "br"];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -186,7 +188,12 @@ pub fn tokenize(html: &str) -> Vec<Token> {
                         continue;
                     }
                     let attrs = parse_attrs(&inner[tag_end..]);
-                    out.push(Token::Start { tag, attrs });
+                    let self_closing = inner.ends_with('/');
+                    out.push(Token::Start { tag: tag.clone(), attrs });
+                    if self_closing && !VOID.contains(&tag.as_str()) {
+                        // `<svg/>`: an element with no content (review: must not swallow the body).
+                        out.push(Token::End { tag });
+                    }
                 }
             }
         }
@@ -197,11 +204,18 @@ pub fn tokenize(html: &str) -> Vec<Token> {
 fn safe_href(v: &str) -> Option<String> {
     let cleaned: String = v.chars().filter(|c| !c.is_control() && !c.is_whitespace()).collect();
     let lower = cleaned.to_ascii_lowercase();
-    if lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:") {
+    if lower.starts_with("https://") || lower.starts_with("mailto:") {
         Some(cleaned)
     } else {
         None
     }
+}
+
+/// `http:` links can't be opened (the app only opens https/mailto), so they are shown
+/// as plain text with the URL visible instead of as dead links.
+fn http_href(v: &str) -> Option<String> {
+    let cleaned: String = v.chars().filter(|c| !c.is_control() && !c.is_whitespace()).collect();
+    cleaned.to_ascii_lowercase().starts_with("http://").then_some(cleaned)
 }
 
 fn allowed_attrs(tag: &str, attrs: &[(String, String)]) -> Vec<(String, String)> {
@@ -230,22 +244,63 @@ fn allowed_attrs(tag: &str, attrs: &[(String, String)]) -> Vec<(String, String)>
 pub fn sanitize_html(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
     let mut drop_depth: Vec<String> = Vec::new();
-    let mut open: Vec<String> = Vec::new();
-    for t in tokenize(html) {
+    // Open allowed elements; an `a` with an http URL is a pseudo-entry that closes as " (URL)".
+    let mut open: Vec<(String, Option<String>)> = Vec::new();
+    let tokens = tokenize(html);
+    // A dangerous container without a matching end tag drops only itself (review:
+    // an unclosed `<textarea>` must not delete the rest of the entry).
+    let closes: Vec<bool> = tokens
+        .iter()
+        .enumerate()
+        .map(|(i, t)| match t {
+            Token::Start { tag, .. } if DROP_WITH_CONTENT.contains(&tag.as_str()) && !DROP_VOID.contains(&tag.as_str()) => {
+                let mut depth = 0i32;
+                tokens[i + 1..].iter().any(|u| match u {
+                    Token::Start { tag: t2, .. } if t2 == tag => {
+                        depth += 1;
+                        false
+                    }
+                    Token::End { tag: t2 } if t2 == tag => {
+                        if depth == 0 {
+                            true
+                        } else {
+                            depth -= 1;
+                            false
+                        }
+                    }
+                    _ => false,
+                })
+            }
+            _ => false,
+        })
+        .collect();
+    let close_open = |out: &mut String, entry: (String, Option<String>)| match entry {
+        (_, Some(url)) => out.push_str(&format!(" ({})", escape_text(&url))),
+        (t, None) => out.push_str(&format!("</{t}>")),
+    };
+    for (i, t) in tokens.iter().cloned().enumerate() {
         match t {
             Token::Start { tag, attrs } => {
                 if !drop_depth.is_empty() {
-                    if DROP_WITH_CONTENT.contains(&tag.as_str()) {
+                    if DROP_WITH_CONTENT.contains(&tag.as_str()) && closes[i] {
                         drop_depth.push(tag);
                     }
                     continue;
                 }
                 if DROP_WITH_CONTENT.contains(&tag.as_str()) {
-                    drop_depth.push(tag);
+                    if closes[i] {
+                        drop_depth.push(tag);
+                    }
                     continue;
                 }
                 if !ALLOWED.contains(&tag.as_str()) {
                     continue;
+                }
+                if tag == "a" {
+                    if let Some(url) = attrs.iter().find(|(k, _)| k == "href").and_then(|(_, v)| http_href(v)) {
+                        open.push((tag, Some(url)));
+                        continue;
+                    }
                 }
                 out.push('<');
                 out.push_str(&tag);
@@ -254,7 +309,7 @@ pub fn sanitize_html(html: &str) -> String {
                 }
                 out.push('>');
                 if !VOID.contains(&tag.as_str()) {
-                    open.push(tag);
+                    open.push((tag, None));
                 }
             }
             Token::End { tag } => {
@@ -265,11 +320,11 @@ pub fn sanitize_html(html: &str) -> String {
                     continue;
                 }
                 if ALLOWED.contains(&tag.as_str()) && !VOID.contains(&tag.as_str()) {
-                    if let Some(pos) = open.iter().rposition(|o| *o == tag) {
+                    if let Some(pos) = open.iter().rposition(|o| o.0 == tag) {
                         // Close anything left open inside it to keep the output well-formed.
                         while open.len() > pos {
-                            let t = open.pop().unwrap();
-                            out.push_str(&format!("</{t}>"));
+                            let e = open.pop().unwrap();
+                            close_open(&mut out, e);
                         }
                     }
                 }
@@ -281,8 +336,8 @@ pub fn sanitize_html(html: &str) -> String {
             }
         }
     }
-    while let Some(t) = open.pop() {
-        out.push_str(&format!("</{t}>"));
+    while let Some(e) = open.pop() {
+        close_open(&mut out, e);
     }
     out
 }
@@ -706,5 +761,35 @@ mod tests {
     fn normalized_key_ignores_case_and_punctuation() {
         assert_eq!(normalize_key("WACC:", "The cost, of capital!"), normalize_key("wacc", "the cost of   capital"));
         assert_ne!(normalize_key("WACC", "a"), normalize_key("WACC", "b"));
+    }
+
+    /// Review (sanitizer lows): an unclosed or self-closing "drop" tag must remove only
+    /// that element, never the rest of the entry.
+    #[test]
+    fn unclosed_and_self_closing_drop_tags_do_not_swallow_the_body() {
+        for (html, kept) in [
+            (r#"<p>before</p><embed src="x"><p>after</p>"#, "after"),
+            (r#"<p>a</p><svg/><p>b</p>"#, "b"),
+            (r#"<p>a</p><textarea><p>still here</p>"#, "still here"),
+            (r#"<p>x</p><iframe src="https://e.vil"/><p>y</p>"#, "y"),
+        ] {
+            let out = sanitize_html(html);
+            assert!(out.contains(kept), "{html} -> {out}");
+            assert!(!out.contains("<embed") && !out.contains("<svg") && !out.contains("<iframe") && !out.contains("<textarea"), "{out}");
+        }
+        // Properly closed containers still drop their content.
+        let out = sanitize_html("<script>alert(1)</script><p>c</p><svg><script>x</script></svg><p>d</p>");
+        assert!(!out.contains("alert") && !out.contains(">x<") && out.contains("c") && out.contains("d"), "{out}");
+    }
+
+    /// Review (sanitizer lows): http links are not clickable (the opener only allows
+    /// https/mailto), so they render as plain text with the URL visible.
+    #[test]
+    fn http_links_become_visible_text() {
+        let out = sanitize_html(r#"<p>See <a href="http://example.org/x">the site</a>.</p>"#);
+        assert!(!out.contains("<a"), "{out}");
+        assert!(out.contains("the site") && out.contains("http://example.org/x"), "{out}");
+        let ok = sanitize_html(r#"<a href="https://example.org">s</a>"#);
+        assert!(ok.contains(r#"href="https://example.org""#), "{ok}");
     }
 }

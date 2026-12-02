@@ -10,6 +10,7 @@ import type { Course, MasteryStatus } from "@/lib/ipc/types";
 import { useTimezone } from "@/app/appStore";
 import { cn } from "@/lib/cn";
 import { ResumeRoundCard } from "@/features/practice/ResumeRoundCard";
+import { CourseTasksCard } from "@/features/planner/CourseTasksCard";
 import { useNow } from "@/lib/useNow";
 
 const ORDER: MasteryStatus[] = ["relearn", "redo", "mastered_revisit", "mastered", "not_tested"];
@@ -130,6 +131,7 @@ export function CourseOverviewTab({ course }: { course: Course }) {
           )}
         </Card>
         <ResumeRoundCard courseId={course.id} />
+        <CourseTasksCard courseId={course.id} />
       </div>
     </div>
   );

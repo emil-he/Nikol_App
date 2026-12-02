@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { Pause, Play, Square, Timer } from "lucide-react";
+import { Pause, Play, Square, Timer, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/overlay";
 import { CourseChip, Badge } from "@/components/ui/status";
@@ -8,10 +8,10 @@ import { cn } from "@/lib/cn";
 import { formatClock, formatTime, spokenDuration } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
 import { useTimezone } from "@/app/appStore";
-import { ACTIVITY_LABELS, liveSeconds, type Attribution, type TimerState } from "@/lib/ipc/timer";
+import { ACTIVITY_LABELS, liveSeconds, pendingGaps, type Attribution, type TimerState } from "@/lib/ipc/timer";
 import { useTimerActions, useTimerBridge, useTimerState } from "./useTimer";
 import { AttributionFields } from "./AttributionFields";
-import { CloseWhileRunningDialog } from "./CloseDialog";
+import { CloseWhileRunningDialog, QuitWhileRunningDialog } from "./CloseDialog";
 
 /** Live H:MM:SS with dimmed seconds (DESIGN_SYSTEM §6.12). */
 export function ClockDigits({ seconds, className, secondsClassName }: { seconds: number; className?: string; secondsClassName?: string }) {
@@ -35,8 +35,10 @@ export function TimerPill() {
   const navigate = useNavigate();
   const tz = useTimezone();
   const [closeAsk, setCloseAsk] = React.useState(false);
+  const [quitAsk, setQuitAsk] = React.useState(false);
   const onCloseRequested = React.useCallback(() => setCloseAsk(true), []);
-  useTimerBridge(onCloseRequested);
+  const onQuitRequested = React.useCallback(() => setQuitAsk(true), []);
+  useTimerBridge(onCloseRequested, onQuitRequested);
   const { data } = useTimerState();
   const actions = useTimerActions();
   const secs = useLiveSeconds(data);
@@ -44,6 +46,7 @@ export function TimerPill() {
   const [draft, setDraft] = React.useState<Attribution>({ activity: "other" });
   const s = data?.session ?? null;
   const state = s?.state ?? "idle";
+  const needsReview = pendingGaps(s).length > 0;
 
   // Announce state changes only (never every second).
   const [announce, setAnnounce] = React.useState("");
@@ -55,8 +58,9 @@ export function TimerPill() {
     }
   }, [state]);
 
-  const label =
-    state === "idle"
+  const label = needsReview
+    ? `Timer needs review: uncertain time to include or exclude. ${spokenDuration(secs)} counted so far`
+    : state === "idle"
       ? "Start timer"
       : `Timer ${state === "running" ? "running" : state === "paused" ? "paused" : "stopped, not saved"}, ${spokenDuration(secs)}${s?.courseTitle ? `, ${s.courseTitle}` : ""}`;
 
@@ -98,6 +102,7 @@ export function TimerPill() {
             </>
           )}
           {s?.courseCode && state !== "idle" && <span className="hidden text-caption font-medium text-fg-tertiary min-[1100px]:inline">{s.courseCode}</span>}
+          {needsReview && <TriangleAlert className="size-3 shrink-0 text-warning-fg" aria-hidden />}
         </button>
       </PopoverTrigger>
       {(state === "running" || state === "paused") && (
@@ -153,7 +158,7 @@ export function TimerPill() {
               <div>
                 <p className="truncate text-title-3 text-fg">{s?.title || "Untitled session"}</p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  {s?.courseCode && s.courseColor && <CourseChip color={s.courseColor} code={s.courseCode} />}
+                  {s?.courseCode && s.courseColor ? <CourseChip color={s.courseColor} code={s.courseCode} /> : <Badge>Uncategorized</Badge>}
                   {s?.chapterName && <Badge>{s.chapterName}</Badge>}
                   <Badge>{ACTIVITY_LABELS[s!.activity]}</Badge>
                 </div>
@@ -219,6 +224,7 @@ export function TimerPill() {
         </PopoverContent>
       </Popover>
       <CloseWhileRunningDialog open={closeAsk} onOpenChange={setCloseAsk} />
+      <QuitWhileRunningDialog open={quitAsk} onOpenChange={setQuitAsk} />
     </>
   );
 }

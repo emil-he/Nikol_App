@@ -62,7 +62,7 @@ export function useTimerActions() {
  * `timer://state`, handles ⌘⇧T, the menu "Start or Pause Timer" item, a stop
  * from the tray (navigate to save), and the close-while-running question.
  */
-export function useTimerBridge(onCloseRequested: () => void) {
+export function useTimerBridge(onCloseRequested: () => void, onQuitRequested: () => void) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const invalidateTime = useInvalidateTime();
@@ -80,11 +80,12 @@ export function useTimerBridge(onCloseRequested: () => void) {
       }),
       listen("timer://needs-save", () => navigate("/timer")),
       listen("app://close-requested", () => onCloseRequested()),
+      listen("app://quit-requested", () => onQuitRequested()),
     ];
     return () => {
       subs.forEach((p) => p.then((un) => un()));
     };
-  }, [qc, navigate, invalidateTime, onCloseRequested]);
+  }, [qc, navigate, invalidateTime, onCloseRequested, onQuitRequested]);
 
   const toggle = React.useCallback(() => {
     const s = stateRef.current?.session;

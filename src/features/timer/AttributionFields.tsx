@@ -15,7 +15,7 @@ export function AttributionFields({
 }: {
   value: Attribution;
   onChange: (a: Attribution) => void;
-  show?: { title?: boolean; focusGoal?: boolean; notes?: boolean };
+  show?: { title?: boolean; focusGoal?: boolean; notes?: boolean; chapter?: boolean };
   idPrefix: string;
   compact?: boolean;
 }) {
@@ -43,6 +43,7 @@ export function AttributionFields({
           ))}
         </Select>
       </Field>
+      {show.chapter !== false && (
       <Field label="Chapter" htmlFor={`${idPrefix}-chapter`} optional>
         <Select id={`${idPrefix}-chapter`} value={value.chapterId ?? ""} disabled={!value.courseId} onChange={(e) => set({ chapterId: e.target.value || null, topicId: null })}>
           <option value="">{value.courseId ? "Whole course" : "Choose a course first"}</option>
@@ -53,6 +54,7 @@ export function AttributionFields({
           ))}
         </Select>
       </Field>
+      )}
       <Field label="Activity" htmlFor={`${idPrefix}-activity`}>
         <Select id={`${idPrefix}-activity`} value={value.activity ?? "other"} onChange={(e) => set({ activity: e.target.value as Activity })}>
           {(Object.keys(ACTIVITY_LABELS) as Activity[]).map((a) => (

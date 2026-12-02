@@ -166,6 +166,7 @@ export const timerApi = {
   setDeleted: (id: string, deleted: boolean) => call<void>("session_set_deleted", { id, deleted }),
   setSegments: (id: string, segments: SegmentInput[]) => call<SessionDto>("session_set_segments", { id, segments }),
   closeChoice: (choice: "tray" | "quit", remember: boolean) => call<void>("app_close_choice", { choice, remember }),
+  quit: (pauseFirst: boolean) => call<void>("app_quit", { pauseFirst }),
 };
 
 export const timerKeys = {

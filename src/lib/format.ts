@@ -8,6 +8,7 @@ const pad2 = (n: number) => n.toString().padStart(2, "0");
 /** "1 h 05 min", "45 min", "0 min". */
 export function formatDuration(totalSeconds: number): string {
   const s = Math.max(0, Math.round(totalSeconds));
+  if (s > 0 && s < 60) return "< 1 min";
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   if (h === 0) return `${m} min`;

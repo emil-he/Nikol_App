@@ -12,6 +12,10 @@ export function applyAppearance(settings: Settings, platform: string) {
   root.dataset.density = a.density;
   root.dataset.textSize = String(a.textSize);
   root.dataset.reducedMotion = a.reduceMotion ? "true" : "false";
+  // Native chrome (title bar, menus, pickers, scrollbars) follows the app theme; null = follow the OS.
+  getCurrentWindow()
+    .setTheme(settings.theme === "system" ? null : resolved)
+    .catch(() => {});
   // Native window background behind the webview — avoids a light flash in dark mode.
   getCurrentWindow()
     .setBackgroundColor(resolved === "dark" ? [23, 23, 22, 255] : [246, 245, 241, 255])

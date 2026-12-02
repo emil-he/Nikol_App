@@ -124,6 +124,7 @@ pub fn run() {
             commands::timer::session_set_deleted,
             commands::timer::session_set_segments,
             commands::timer::app_close_choice,
+            commands::timer::app_quit,
             // analytics (time)
             commands::timer::time_history,
             commands::timer::time_analytics,
@@ -135,6 +136,7 @@ pub fn run() {
             // macOS: clicking the Dock icon re-opens a window hidden to the menu bar.
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => platform::tray::show_main(app),
+            tauri::RunEvent::ExitRequested { api, code, .. } => platform::tray::on_exit_requested(app, &api, code),
             tauri::RunEvent::Exit => {
                 if let Some(state) = app.try_state::<AppState>() {
                     let _ = services::timer::checkpoint_now(&state.db, state.clock.as_ref());

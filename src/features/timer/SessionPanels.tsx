@@ -79,9 +79,12 @@ export function ManualEntryPanel({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const invalidate = useInvalidateTime();
   const now = Date.now();
-  const [attr, setAttr] = React.useState<Attribution>({ activity: "reading" });
-  const [start, setStart] = React.useState(utcToZonedInput(now - 3600_000, tz));
-  const [end, setEnd] = React.useState(utcToZonedInput(now, tz));
+  // Default to the hour before now, or before the running session so the first submit can't overlap it.
+  const active = useQuery({ queryKey: timerKeys.state, queryFn: timerApi.state }).data?.session ?? null;
+  const defaultEnd = active ? Math.min(now, active.startedAt) : now;
+  const [attr, setAttr] = React.useState<Attribution>({ activity: "other" });
+  const [start, setStart] = React.useState(utcToZonedInput(defaultEnd - 3600_000, tz));
+  const [end, setEnd] = React.useState(utcToZonedInput(defaultEnd, tz));
   const [breakMin, setBreakMin] = React.useState("0");
   const [error, setError] = React.useState<string | null>(null);
   const [overlaps, setOverlaps] = React.useState<Overlap[]>([]);
@@ -129,7 +132,7 @@ export function ManualEntryPanel({ onClose }: { onClose: () => void }) {
     >
       <div className="flex flex-col gap-4">
         <TimeRangeFields start={start} end={end} onStart={setStart} onEnd={setEnd} tz={tz} />
-        <Field label="Breaks inside this period" htmlFor="sess-break" help="Not counted. Recorded at the end of the entry.">
+        <Field label="Breaks inside this period" htmlFor="sess-break" help="Subtracted from the total.">
           <div className="flex items-center gap-2">
             <Input id="sess-break" inputMode="numeric" className="w-20 tabular-nums" value={breakMin} onChange={(x) => setBreakMin(x.target.value)} />
             <span className="text-callout text-fg-secondary">minutes</span>
@@ -366,14 +369,34 @@ export function SessionEditPanel({ id, onClose }: { id: string; onClose: () => v
     >
       <div className="flex flex-col gap-5">
         <p className="text-callout text-fg-secondary">
-          Counts as <span className="font-medium tabular-nums text-fg">{formatDuration(s.netS)}</span>
+          Counts as <span className="font-medium tabular-nums text-fg">{s.netS < 60 ? `${s.netS} s` : formatDuration(s.netS)}</span>
           {s.pausedS >= 60 && <> · paused {formatDuration(s.pausedS)}</>}
           {s.origin !== "timer" && <> · added manually</>}
           {s.edited && <> · edited</>}
         </p>
         {pendingGaps(s).length > 0 && <GapBanner session={s} />}
         <TimeRangeFields start={start} end={end} onStart={setStart} onEnd={setEnd} tz={tz} />
-        <AttributionFields compact idPrefix="edit" value={attr} onChange={setAttr} show={{ title: true, notes: true }} />
+        <AttributionFields compact idPrefix="edit" value={attr} onChange={setAttr} show={{ title: true, notes: true, chapter: s.segments.length === 0 }} />
+        {s.segments.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-callout font-medium text-fg">Chapters</p>
+            <ul className="rounded-md bg-inset px-3 py-2 text-callout">
+              {s.segments.map((g) => (
+                <li key={g.id} className="flex h-7 items-center justify-between gap-2">
+                  <span className="truncate text-fg">{g.chapterName ?? "Whole course"}</span>
+                  <span className="tabular-nums text-fg-secondary">{formatDuration(g.allocationS)}</span>
+                </li>
+              ))}
+              {s.netS - s.segments.reduce((a, g) => a + g.allocationS, 0) > 0 && (
+                <li className="flex h-7 items-center justify-between gap-2 text-fg-tertiary">
+                  <span>Unallocated</span>
+                  <span className="tabular-nums">{formatDuration(s.netS - s.segments.reduce((a, g) => a + g.allocationS, 0))}</span>
+                </li>
+              )}
+            </ul>
+            <p className="text-caption font-normal text-fg-tertiary">This session is split. Change chapters in “Split across chapters” below.</p>
+          </div>
+        )}
         <Field label="Reason for the change" htmlFor="edit-reason" optional help="Kept in the session's edit history.">
           <Input id="edit-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Forgot to stop the timer" />
         </Field>

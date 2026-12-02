@@ -29,10 +29,41 @@ export function useTokenColors<T extends string>(names: readonly T[]): Record<T,
 }
 
 const COURSE_TOKENS = ["course-ink", "course-sky", "course-lagoon", "course-pine", "course-moss", "course-ochre", "course-clay", "course-rose", "course-plum", "course-slate"] as const;
-const CHART_TOKENS = [...COURSE_TOKENS, "text-tertiary", "text-secondary", "planner-gridline", "border-default", "status-not-tested-solid", "bg-raised", "text-primary", "accent"] as const;
+const CHART_TOKENS = [...COURSE_TOKENS, "text-tertiary", "text-secondary", "planner-gridline", "border-default", "status-not-tested-solid", "bg-raised", "bg-surface", "text-primary", "accent", "block-busy-stripe"] as const;
+const UNCAT_PATTERN = "studyspace-uncategorized-hatch";
 
 function courseColor(colors: Record<(typeof CHART_TOKENS)[number], string>, key: ColorKey | null) {
-  return key ? colors[`course-${key}` as (typeof COURSE_TOKENS)[number]] : colors["status-not-tested-solid"];
+  // Uncategorized uses the same hatch as the course share bar (never colour alone).
+  return key ? colors[`course-${key}` as (typeof COURSE_TOKENS)[number]] : `url(#${UNCAT_PATTERN})`;
+}
+
+function useIsDark() {
+  const [dark, setDark] = React.useState(() => document.documentElement.dataset.theme === "dark");
+  React.useEffect(() => {
+    const mo = new MutationObserver(() => setDark(document.documentElement.dataset.theme === "dark"));
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => mo.disconnect();
+  }, []);
+  return dark;
+}
+
+function ChartLegend({ courses, hasPlan }: { courses: Bucket[]; hasPlan: boolean }) {
+  return (
+    <ul className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-caption font-normal text-fg-secondary" aria-label="Legend">
+      {courses.map((c) => (
+        <li key={c.key} className="flex items-center gap-1.5">
+          <span data-course={c.color ?? undefined} className={cn("size-2.5 rounded-xs", c.color ? "bg-course" : "bg-status-not-tested-solid hatch-busy")} aria-hidden />
+          {c.label}
+        </li>
+      ))}
+      {hasPlan && (
+        <li className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-xs border border-dashed border-fg-tertiary" aria-hidden />
+          Planned (outline)
+        </li>
+      )}
+    </ul>
+  );
 }
 
 export function ViewToggle({ table, onChange, label }: { table: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -158,6 +189,7 @@ function dayLabel(date: string, many: boolean) {
 /** Daily hours stacked by course, with planned time as an outlined bar. */
 export function DailyChart({ data }: { data: TimeAnalytics }) {
   const colors = useTokenColors(CHART_TOKENS);
+  const dark = useIsDark();
   const [table, setTable] = React.useState(false);
   const many = data.daily.length > 14;
   const courses = data.byCourse;
@@ -205,6 +237,12 @@ export function DailyChart({ data }: { data: TimeAnalytics }) {
           <div className="h-56" role="img" aria-label={`Bar chart of study hours per day. Total ${formatDuration(data.totalS)}. Use "View as table" for exact values.`}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={rows} margin={{ top: 4, right: 4, bottom: 0, left: -12 }} barCategoryGap={many ? "15%" : "28%"}>
+                <defs>
+                  <pattern id={UNCAT_PATTERN} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                    <rect width="6" height="6" fill={colors["status-not-tested-solid"]} />
+                    <line x1="0" y1="0" x2="0" y2="6" stroke={colors["bg-surface"]} strokeWidth="1.5" strokeOpacity="0.55" />
+                  </pattern>
+                </defs>
                 <CartesianGrid vertical={false} stroke={colors["planner-gridline"]} />
                 <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: colors["border-default"] }} tick={{ fill: colors["text-tertiary"], fontSize: 11 }} interval={many ? 1 : 0} />
                 <YAxis tickLine={false} axisLine={false} tick={{ fill: colors["text-tertiary"], fontSize: 11 }} allowDecimals={false} unit=" h" width={44} />
@@ -216,12 +254,13 @@ export function DailyChart({ data }: { data: TimeAnalytics }) {
                 />
                 {hasPlan && <Bar dataKey="planned" fill="transparent" stroke={colors["text-tertiary"]} strokeDasharray="3 3" isAnimationActive={false} />}
                 {courses.map((c) => (
-                  <Bar key={c.key} dataKey={c.key} stackId="actual" fill={courseColor(colors, c.color)} isAnimationActive={false} />
+                  <Bar key={c.key} dataKey={c.key} stackId="actual" fill={courseColor(colors, c.color)} fillOpacity={dark ? 0.85 : 1} stroke={colors["bg-surface"]} strokeWidth={1} isAnimationActive={false} />
                 ))}
               </BarChart>
             </ResponsiveContainer>
           </div>
         )}
+        {!table && <ChartLegend courses={courses} hasPlan={hasPlan} />}
       </div>
     </Card>
   );

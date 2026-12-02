@@ -14,7 +14,7 @@ const GAP_COPY: Record<GapDto["reason"], string> = {
   clock_jump: "Your computer's clock moved backwards",
 };
 
-export function GapBanner({ session }: { session: SessionDto }) {
+export function GapBanner({ session, onEdit }: { session: SessionDto; onEdit?: () => void }) {
   const tz = useTimezone();
   const invalidate = useInvalidateTime();
   const [busy, setBusy] = React.useState(false);
@@ -46,6 +46,11 @@ export function GapBanner({ session }: { session: SessionDto }) {
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => resolve("included")}>
             {g.reason === "clock_jump" ? "Add it" : "Include"}
           </Button>
+          {onEdit && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={onEdit}>
+              Edit…
+            </Button>
+          )}
         </>
       }
     >

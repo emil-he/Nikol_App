@@ -170,3 +170,16 @@ pub async fn app_close_choice(app: AppHandle, state: State<'_, AppState>, choice
     }
     Ok(())
 }
+
+/// Answer to the quit-while-running question (Cmd-Q / "Quit StudySpace").
+#[tauri::command]
+pub async fn app_quit(app: AppHandle, state: State<'_, AppState>, pause_first: bool) -> AppResult<()> {
+    if pause_first {
+        if let Ok(st) = timer::pause(&state.db, state.clock.as_ref(), &crate::domain::clock::new_id()) {
+            publish(&app, &st);
+        }
+    }
+    timer::checkpoint_now(&state.db, state.clock.as_ref())?;
+    app.exit(0);
+    Ok(())
+}

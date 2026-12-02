@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { ChevronLeft, ChevronRight, Clock, Download, MoreHorizontal, PenLine, Play, Plus, Square, Pause, Timer as TimerIcon, Trash2, TriangleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, Clock, Download, MoreHorizontal, PenLine, Play, Plus, Square, Pause, Timer as TimerIcon, Trash2, TriangleAlert } from "lucide-react";
 import { Page } from "@/app/shell/AppShell";
 import { ToolbarSlot } from "@/app/shell/Toolbar";
 import { useTimezone } from "@/app/appStore";
@@ -25,7 +25,7 @@ import { CourseShareBar } from "@/features/analytics/charts";
 
 function StartForm() {
   const actions = useTimerActions();
-  const [draft, setDraft] = React.useState<Attribution>({ activity: "active_recall" });
+  const [draft, setDraft] = React.useState<Attribution>({ activity: "other" });
   return (
     <form
       className="mx-auto flex w-full max-w-form flex-col gap-5"
@@ -254,7 +254,7 @@ function SaveForm({ session }: { session: SessionDto }) {
         <Button variant="destructive-ghost" icon={<Trash2 />} onClick={() => setDiscardOpen(true)}>
           Discard…
         </Button>
-        <Button type="submit" variant="primary" loading={actions.save.isPending}>
+        <Button type="submit" variant="primary" size="lg" loading={actions.save.isPending}>
           Save session
         </Button>
       </div>
@@ -272,6 +272,27 @@ function timeRange(s: SessionDto, tz: string) {
   return `${formatTime(s.startedAt, tz)}–${end}`;
 }
 
+function ActiveStateChip({ state }: { state: SessionDto["state"] }) {
+  const base = "inline-flex h-[22px] items-center gap-1 rounded-sm border px-2 text-caption [&_svg]:size-3";
+  if (state === "running")
+    return (
+      <span className={cn(base, "border-accent-soft-border bg-accent-soft text-accent-text")}>
+        <Play aria-hidden /> Running
+      </span>
+    );
+  if (state === "paused")
+    return (
+      <span className={cn(base, "border-warning-border bg-warning-bg text-warning-fg")}>
+        <Pause aria-hidden /> Paused
+      </span>
+    );
+  return (
+    <span className={cn(base, "border-warning-border bg-warning-bg text-warning-fg")}>
+      <CircleAlert aria-hidden /> Unsaved
+    </span>
+  );
+}
+
 function HistoryRow({ entry, onOpen }: { entry: { session: SessionDto; secondsInDay: number }; onOpen: () => void }) {
   const tz = useTimezone();
   const s = entry.session;
@@ -283,12 +304,15 @@ function HistoryRow({ entry, onOpen }: { entry: { session: SessionDto; secondsIn
         type="button"
         onClick={active ? undefined : onOpen}
         disabled={active}
-        className="grid min-h-10 w-full grid-cols-[minmax(96px,auto)_minmax(0,1fr)_auto_88px] items-center gap-3 rounded-sm px-2 py-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:hover:bg-transparent"
+        className="grid min-h-10 w-full grid-cols-[156px_minmax(0,1fr)_auto_96px] @max-[559px]:grid-cols-[112px_minmax(0,1fr)_auto_88px] items-center gap-3 rounded-sm px-2 py-1.5 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:hover:bg-transparent"
         aria-label={`${s.title || "Untitled session"}, ${timeRange(s, tz)}, ${formatDuration(entry.secondsInDay)}${active ? ", in progress" : ", edit"}`}
       >
         <span className="whitespace-nowrap text-callout tabular-nums text-fg-secondary">{timeRange(s, tz)}</span>
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-body text-fg">{s.title || "Untitled session"}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-[10rem] flex-1 truncate text-body text-fg @min-[560px]:flex-none">{s.title || "Untitled session"}</span>
+          <span className="hidden @max-[559px]:inline-flex">
+            {s.courseCode && s.courseColor ? <CourseChip color={s.courseColor} code={s.courseCode} /> : <Badge>Uncategorized</Badge>}
+          </span>
           {s.edited && <ProvenanceChip kind="edited" />}
           {gaps > 0 && (
             <span className="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-sm border border-warning-border bg-warning-bg px-2 text-caption text-warning-fg">
@@ -296,14 +320,16 @@ function HistoryRow({ entry, onOpen }: { entry: { session: SessionDto; secondsIn
             </span>
           )}
         </span>
-        <span className="flex shrink-0 items-center gap-1.5">
+        <span className="flex shrink-0 items-center gap-1.5 @max-[559px]:hidden">
           {s.courseCode && s.courseColor ? <CourseChip color={s.courseColor} code={s.courseCode} /> : <Badge>Uncategorized</Badge>}
           <span className="w-24 truncate text-caption font-normal text-fg-tertiary @max-[680px]:hidden">{ACTIVITY_LABELS[s.activity]}</span>
         </span>
-        <span className={cn("text-right text-callout tabular-nums", active ? "text-accent-text" : "text-fg")}>{active ? (s.state === "paused" ? "paused" : s.state === "running" ? "running" : "unsaved") : formatDuration(entry.secondsInDay)}</span>
+        <span className="flex justify-end text-right text-callout tabular-nums text-fg">
+          {active ? <ActiveStateChip state={s.state} /> : formatDuration(entry.secondsInDay)}
+        </span>
       </button>
       {s.segments.length > 0 && (
-        <ul className="pb-1 pl-8">
+        <ul className="pb-1 pl-8" aria-label="Split">
           {s.segments.map((g) => (
             <li key={g.id} className="flex h-7 items-center gap-2 text-caption font-normal text-fg-secondary">
               <span className="text-fg-tertiary" aria-hidden>
@@ -313,6 +339,16 @@ function HistoryRow({ entry, onOpen }: { entry: { session: SessionDto; secondsIn
               <span className="ml-auto pr-2 tabular-nums">{formatDuration(g.allocationS)}</span>
             </li>
           ))}
+          {(() => {
+            const rest = s.netS - s.segments.reduce((a, g) => a + g.allocationS, 0);
+            return rest > 0 ? (
+              <li className="flex h-7 items-center gap-2 text-caption font-normal text-fg-tertiary">
+                <span aria-hidden>↳</span>
+                <span>Unallocated · counts toward the session's own course</span>
+                <span className="ml-auto pr-2 tabular-nums">{formatDuration(rest)}</span>
+              </li>
+            ) : null;
+          })()}
         </ul>
       )}
     </li>
@@ -354,7 +390,7 @@ export function TimerPage() {
     <Page aside={aside}>
       <ToolbarSlot title="Timer" />
       <div className="flex flex-col gap-4 pt-2">
-        {session && <GapBanner session={session} />}
+        {session && <GapBanner session={session} onEdit={() => window.dispatchEvent(new Event("studyspace:edit-start"))} />}
         <Card className="px-8 py-10">
           {isLoading ? (
             <Skeleton className="mx-auto h-24 w-72" />

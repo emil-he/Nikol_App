@@ -178,7 +178,7 @@ export function AnalyticsPage() {
               <Stat
                 label="Planned"
                 value={d.plannedVsActual.hasPlan ? formatDuration(d.plannedVsActual.plannedS) : "N/A"}
-                sub={d.plannedVsActual.hasPlan ? `${formatDuration(d.plannedVsActual.linkedActualS)} done from the plan` : "no planned blocks"}
+                sub={d.plannedVsActual.hasPlan ? `${formatDuration(d.plannedVsActual.linkedActualS)} logged from planned blocks` : "no planned blocks"}
                 muted={!d.plannedVsActual.hasPlan}
               />
             </div>

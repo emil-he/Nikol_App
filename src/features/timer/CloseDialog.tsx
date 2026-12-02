@@ -7,7 +7,42 @@ import { timerApi } from "@/lib/ipc/timer";
 import { isMac } from "@/lib/platform";
 import { errorText } from "./useTimer";
 
-/** Asked once when the window is closed while a timer is active (closeToTray = null). */
+/** Cmd-Q / "Quit StudySpace" while a timer is active (macOS pattern; also used from the tray). */
+export function QuitWhileRunningDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [busy, setBusy] = React.useState(false);
+  const quit = async (pauseFirst: boolean) => {
+    setBusy(true);
+    try {
+      await timerApi.quit(pauseFirst);
+    } catch (e) {
+      toast.error(errorText(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        title="Quit StudySpace?"
+        description="The timer is running. If you quit, you'll be asked about the time StudySpace wasn't running when you reopen it."
+        footer={
+          <>
+            <Button variant="secondary" autoFocus disabled={busy} onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => quit(true)}>
+              Pause & Quit
+            </Button>
+            <Button variant="primary" disabled={busy} onClick={() => quit(false)}>
+              Quit
+            </Button>
+          </>
+        }
+      />
+    </Dialog>
+  );
+}
+
+/** Windows: asked once when the window is closed while a timer is active (closeToTray = null). */
 export function CloseWhileRunningDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const [remember, setRemember] = React.useState(true);
   const [busy, setBusy] = React.useState(false);

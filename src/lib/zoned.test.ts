@@ -41,7 +41,8 @@ describe("timer display derivation", () => {
 describe("formatting", () => {
   it("formats durations and clocks", () => {
     expect(formatDuration(3900)).toBe("1 h 05 min");
-    expect(formatDuration(59)).toBe("0 min");
+    expect(formatDuration(59)).toBe("< 1 min");
+    expect(formatDuration(0)).toBe("0 min");
     expect(formatClock(4038)).toEqual({ main: "1:07", seconds: "18" });
   });
   it("distributes percentages to exactly 100", () => {

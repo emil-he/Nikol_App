@@ -15,6 +15,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 pub const STATE_EVENT: &str = "timer://state";
 pub const NEEDS_SAVE_EVENT: &str = "timer://needs-save";
 pub const CLOSE_REQUESTED_EVENT: &str = "app://close-requested";
+pub const QUIT_REQUESTED_EVENT: &str = "app://quit-requested";
 
 /// Latest timer snapshot, cached for the cheap 1 s tray ticker.
 #[derive(Default)]
@@ -29,6 +30,8 @@ pub struct TrayHandles<R: Runtime> {
     pub pause: MenuItem<R>,
     pub resume: MenuItem<R>,
     pub stop: MenuItem<R>,
+    /// Last rendered (title, status, paused-icon) so the tray only changes on real changes.
+    pub rendered: Mutex<(String, String, bool)>,
 }
 
 pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
@@ -61,7 +64,7 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         });
     }
     let tray = builder.build(app)?;
-    app.manage(TrayHandles { tray, status, start, pause, resume, stop });
+    app.manage(TrayHandles { tray, status, start, pause, resume, stop, rendered: Mutex::new((String::new(), String::new(), false)) });
     Ok(())
 }
 
@@ -73,18 +76,27 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-fn elapsed_s(st: &timer::TimerState, now: i64) -> Option<(i64, String, &str)> {
+fn elapsed_s(st: &timer::TimerState, now: i64) -> Option<(i64, String, String)> {
     let s = st.session.as_ref()?;
     let live = if s.state == "running" { ((now - st.snapshot_at).max(0)) / 1000 } else { 0 };
-    let label = s.course_code.clone().unwrap_or_default();
-    Some((s.net_s + live, label, s.state.as_str()))
+    let mut label = s.course_code.clone().unwrap_or_default();
+    if let Some(ch) = &s.chapter_name {
+        label = if label.is_empty() { ch.clone() } else { format!("{label} — {ch}") };
+    }
+    Some((s.net_s + live, label, s.state.clone()))
 }
 
+/// Menu-bar title text: minute resolution ("H:MM") so the status item never
+/// changes width every second (proportional digits) and changes at most once a minute.
 fn clock_text(secs: i64) -> String {
+    format!("{}:{:02}", secs / 3600, (secs % 3600) / 60)
+}
+
+fn clock_text_full(secs: i64) -> String {
     format!("{}:{:02}:{:02}", secs / 3600, (secs % 3600) / 60, secs % 60)
 }
 
-/// Update menu enablement and the title/tooltip from a snapshot.
+/// Update menu enablement from a snapshot, then re-render the title/status.
 pub fn refresh<R: Runtime>(app: &AppHandle<R>, st: &timer::TimerState) {
     if let Some(rt) = app.try_state::<TimerRuntime>() {
         *rt.last.lock().unwrap_or_else(|p| p.into_inner()) = Some(st.clone());
@@ -95,34 +107,56 @@ pub fn refresh<R: Runtime>(app: &AppHandle<R>, st: &timer::TimerState) {
     let _ = h.pause.set_enabled(state == "running");
     let _ = h.resume.set_enabled(state == "paused");
     let _ = h.stop.set_enabled(state == "running" || state == "paused");
-    let _ = h.status.set_text(match state {
-        "running" => "Timer running",
-        "paused" => "Timer paused",
-        "stopped_pending_save" => "Stopped — open StudySpace to save",
-        _ => "No timer running",
-    });
     tick(app);
 }
 
-/// Cheap 1 s refresh of the menu-bar title (macOS) / tooltip (Windows).
+/// Cheap refresh from the cached snapshot; only touches the native title/icon
+/// when the rendered text or paused state actually changes.
 pub fn tick<R: Runtime>(app: &AppHandle<R>) {
     let (Some(rt), Some(h)) = (app.try_state::<TimerRuntime>(), app.try_state::<TrayHandles<R>>()) else { return };
     let snap = rt.last.lock().unwrap_or_else(|p| p.into_inner()).clone();
     let now = chrono::Utc::now().timestamp_millis();
-    match snap.as_ref().and_then(|s| elapsed_s(s, now)) {
-        Some((secs, code, state)) => {
-            let text = clock_text(secs);
-            #[cfg(target_os = "macos")]
-            let _ = h.tray.set_title(Some(if state == "paused" { format!("⏸ {text}") } else { text.clone() }));
-            let tip = format!("StudySpace — {text}{}{}", if code.is_empty() { String::new() } else { format!(" · {code}") }, if state == "paused" { " (paused)" } else { "" });
-            let _ = h.tray.set_tooltip(Some(tip));
+    let (title, status, tooltip, paused) = match snap.as_ref().and_then(|s| elapsed_s(s, now)) {
+        Some((secs, label, state)) => {
+            let word = match state.as_str() {
+                "running" => "Running",
+                "paused" => "Paused",
+                _ => "Stopped — open StudySpace to save",
+            };
+            let t = clock_text(secs);
+            let status = if label.is_empty() { format!("{word} · {t}") } else { format!("{word} · {t} · {label}") };
+            let tip = format!(
+                "StudySpace — {} {}{}",
+                word.to_lowercase(),
+                clock_text_full(secs),
+                if label.is_empty() { String::new() } else { format!(" · {label}") }
+            );
+            (t, status, tip, state == "paused")
         }
-        None => {
-            #[cfg(target_os = "macos")]
-            let _ = h.tray.set_title(None::<String>);
-            let _ = h.tray.set_tooltip(Some("StudySpace"));
+        None => (String::new(), "No timer running".to_string(), "StudySpace".to_string(), false),
+    };
+    let mut last = h.rendered.lock().unwrap_or_else(|p| p.into_inner());
+    if last.0 != title || last.2 != paused {
+        #[cfg(target_os = "macos")]
+        {
+            let _ = h.tray.set_title(if title.is_empty() { None } else { Some(title.clone()) });
+            let bytes: &[u8] = if paused {
+                include_bytes!("../../icons/tray-paused-template.png")
+            } else {
+                include_bytes!("../../icons/tray-template.png")
+            };
+            if let Ok(icon) = tauri::image::Image::from_bytes(bytes) {
+                let _ = h.tray.set_icon(Some(icon));
+                let _ = h.tray.set_icon_as_template(true);
+            }
         }
     }
+    if last.1 != status {
+        let _ = h.status.set_text(&status);
+    }
+    // Windows has no tray title: elapsed time and state live in the tooltip.
+    let _ = h.tray.set_tooltip(Some(tooltip));
+    *last = (title, status, paused);
 }
 
 /// Persist-then-broadcast helper used by commands and tray actions.
@@ -157,8 +191,7 @@ pub fn handle_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
             Ok(None)
         }
         "tray:quit" => {
-            let _ = timer::checkpoint_now(&state.db, clock);
-            app.exit(0);
+            request_quit(app);
             Ok(None)
         }
         _ => Ok(None),
@@ -177,6 +210,19 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEven
     if window.label() != "main" {
         return;
     }
+    // macOS: closing the window never quits; the app stays in the Dock and menu
+    // bar (Cmd-Q quits, asking first if a timer is active; see `request_quit`).
+    #[cfg(target_os = "macos")]
+    {
+        api.prevent_close();
+        let _ = window.hide();
+    }
+    #[cfg(not(target_os = "macos"))]
+    close_requested_windows(window, api);
+}
+
+#[cfg(not(target_os = "macos"))]
+fn close_requested_windows<R: Runtime>(window: &tauri::Window<R>, api: &tauri::CloseRequestApi) {
     let app = window.app_handle();
     let Some(state) = app.try_state::<AppState>() else { return };
     let active = timer::state(&state.db, state.clock.as_ref()).ok().and_then(|s| s.session).is_some();
@@ -196,6 +242,37 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEven
             api.prevent_close();
             let _ = app.emit(CLOSE_REQUESTED_EVENT, ());
         }
+    }
+}
+
+fn timer_active<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.try_state::<AppState>()
+        .and_then(|s| timer::state(&s.db, s.clock.as_ref()).ok())
+        .and_then(|s| s.session)
+        .is_some()
+}
+
+/// Quit, or (if a timer is active) show the window and ask first
+/// (Cancel / Pause & Quit / Quit). The answer arrives via `app_quit`.
+pub fn request_quit<R: Runtime>(app: &AppHandle<R>) {
+    if timer_active(app) {
+        show_main(app);
+        let _ = app.emit(QUIT_REQUESTED_EVENT, ());
+    } else {
+        if let Some(state) = app.try_state::<AppState>() {
+            let _ = timer::checkpoint_now(&state.db, state.clock.as_ref());
+        }
+        app.exit(0);
+    }
+}
+
+/// `RunEvent::ExitRequested`: user-initiated quits (Cmd-Q / app menu, `code == None`)
+/// are intercepted while a timer is active; programmatic `app.exit(code)` passes.
+pub fn on_exit_requested<R: Runtime>(app: &AppHandle<R>, api: &tauri::ExitRequestApi, code: Option<i32>) {
+    if code.is_none() && timer_active(app) {
+        api.prevent_exit();
+        show_main(app);
+        let _ = app.emit(QUIT_REQUESTED_EVENT, ());
     }
 }
 
@@ -250,7 +327,8 @@ mod tests {
 
     #[test]
     fn clock_text_formats() {
-        assert_eq!(clock_text(0), "0:00:00");
-        assert_eq!(clock_text(4038), "1:07:18");
+        assert_eq!(clock_text(0), "0:00");
+        assert_eq!(clock_text(4038), "1:07");
+        assert_eq!(clock_text_full(4038), "1:07:18");
     }
 }

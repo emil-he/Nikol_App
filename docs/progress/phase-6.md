@@ -27,9 +27,9 @@ Branch: `worktree-agent-a83a543f10d61e7d3` (from main @ 67743f8).
 
 ## Commands run (final)
 
-- `cargo test` (src-tauri): see the final count in the report
+- `cargo test` (src-tauri): **159 passed**, 0 failed (12 Phase 6 integration tests + domain/revision unit tests)
 - `npx tsc --noEmit`: clean
-- `npx vitest run`: passing
+- `npx vitest run`: **28 passed** (6 Phase 6 helper tests)
 - `npx vite build`: OK
 - `npx tauri build --debug --no-bundle`: OK
 
@@ -45,3 +45,28 @@ Branch: `worktree-agent-a83a543f10d61e7d3` (from main @ 67743f8).
 - Re-answering the same question later within the same round always counts as an immediate correction. Independent retests of a specific question happen via review rounds (by design; ADR-0010).
 - Hints are deterministic (topic + source + number of points), not AI-written, to avoid leaking the answer.
 - Practice UI flows have no automated end-to-end tests (Playwright pending approval).
+
+## Screenshots (Windows 11 debug build, demo provider, synthetic data)
+
+All in the session scratchpad folder:
+- Before review: `p6-practice-tab2`, `p6-q-presenting`, `p6-q-draft`, `p6-q-evaluated2`, `p6-q-assisted`, `p6-q-assisted-graded`, `p6-q-error`, `p6-q-retried`, `p6-revision`, `p6-dark-feedback`, `p6-dark-presenting`, `p6-dark-revision`
+- After review fixes: `p6b-practice-tab`, `p6b-hint-confirm`, `p6b-focus`, `p6b-error-locked`, `p6b-feedback-independent`, `p6b-follow-up`, `p6b-revision`
+
+## Design review (2026-12-02)
+
+One round: 3 P1, 11 P2, 9 P3.
+
+All P1 fixed and re-verified in screenshots:
+- Mastery status is labelled by level, and assisted attempts don't show a mastery chip.
+- A failed attempt locks the answer; Retry is the primary action, and "Edit and resubmit" explicitly replaces the stored answer.
+- Error copy is mapped from the error code.
+
+All P2 fixed, including a **global** fix: the `:focus-visible` rules in `tokens.css` were unlayered, so they overrode every Tailwind focus utility (review #1's text-field halo never applied). They're now in `@layer base`.
+
+P3 fixed except:
+- An artificial 3 s grading delay to capture the evaluating state (not captured: demo grading is instant).
+- Existing demo questions in the scratch DB still include the source in the prompt; newly generated ones don't.
+
+Small edits outside Phase 6 ownership, made for review fixes:
+- `providers/ai/mock.rs` (demo copy: plural, no meta rubric item in the correct answer, no source repeated in prompts)
+- `src/styles/tokens.css` (layering)

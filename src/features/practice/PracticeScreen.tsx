@@ -189,6 +189,10 @@ function QuestionView({
   const [flagged, setFlagged] = React.useState(q.flagged);
   const [idkOpen, setIdkOpen] = React.useState(false);
   const [hintConfirm, setHintConfirm] = React.useState(false);
+  // "Resumed where you left off" only on the first load of a resumed question.
+  const [showResumed, setShowResumed] = React.useState(
+    () => session.resumed && session.current?.questionId === q.questionId && (!!q.draftAnswer || q.state !== "presenting") && !q.result,
+  );
   const skipHintConfirm = React.useMemo(() => {
     try {
       return sessionStorage.getItem(`hint-ok:${q.roundId}`) === "1";
@@ -232,6 +236,7 @@ function QuestionView({
       return practiceApi.submit(q.roundId, q.questionId, { answer, choiceIds, iDontKnow, requestId: submitRid.current });
     },
     onMutate: () => {
+      setShowResumed(false);
       setSubmitError(null);
       setCurrent({ ...q, state: "evaluating", draftAnswer: answer, draftChoiceIds: choiceIds });
     },
@@ -352,7 +357,7 @@ function QuestionView({
 
   return (
     <>
-      {session.resumed && session.current?.questionId === q.questionId && (q.draftAnswer || q.state !== "presenting") && !evaluated && (
+      {showResumed && (
         <InlineNote tone="info" className="mb-3">
           Resumed where you left off.
         </InlineNote>
@@ -373,7 +378,7 @@ function QuestionView({
           {q.topics[0] && <span className="truncate">{q.topics.map((t) => t.title).join(", ")}</span>}
           {q.followUpOf && <ProvenanceChip kind="proposed" label="Follow-up" />}
           {q.isDemo && <ProvenanceChip kind="demo" />}
-          {editable && !q.hintUsed && (
+          {editable && !q.hintUsed && !hintConfirm && (
             <Tooltip content="Using a hint makes this attempt assisted">
               <Button
                 variant="ghost"

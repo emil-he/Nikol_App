@@ -726,7 +726,8 @@ pub fn draft_from_source(db: &Db, src: &DraftSource) -> AppResult<CheatDraft> {
                 chapter_id: None,
                 topic_id: None,
                 category: "explanation".into(),
-                title: truncate_title(first_sentence.trim_start_matches(['#', '*', '-', ' ']).trim_end_matches('*')),
+                // Strip Markdown markup (**, *, `, #, list markers) from the title via the safe converter.
+                title: truncate_title(&to_plain_text(&markdown_to_html(first_sentence.trim_start_matches(['#', '-', '•', ' '])))),
                 body_html: markdown_to_html(text),
                 sources: srcs.into_iter().map(|s| SourceRef { document_version_id: s.document_version_id, chunk_id: s.chunk_id, page_index: s.page_index }).collect(),
                 origin: "chat".into(),
@@ -1359,6 +1360,25 @@ mod tests {
         assert!(matches!(s, DraftSource::Question { ref question_id, .. } if question_id == "q"));
         let c: DraftSource = serde_json::from_str(r#"{"kind":"chat","courseId":"c","messageId":"m","text":"t"}"#).unwrap();
         assert!(matches!(c, DraftSource::Chat { .. }));
+    }
+
+    #[test]
+    fn chat_draft_title_has_no_markdown() {
+        let (db, _clock, course) = setup();
+        db.with(|c| {
+            c.execute("INSERT INTO conversation(id, course_id, title, created_at, updated_at) VALUES ('cv', ?1, 't', 0, 0)", [&course])?;
+            c.execute(
+                "INSERT INTO message(id, conversation_id, course_id, role, content, created_at) VALUES ('m1', 'cv', ?1, 'assistant', 'x', 0)",
+                [&course],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let d = draft_from_source(&db, &DraftSource::Chat { course_id: course, message_id: "m1".into(), text: "**Debt is cheaper** for `two` reasons:
+
+- one".into() }).unwrap();
+        assert_eq!(d.title, "Debt is cheaper for two reasons:");
+        assert!(d.body_html.contains("<strong>Debt is cheaper</strong>"));
     }
 
     #[test]

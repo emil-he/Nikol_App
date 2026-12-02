@@ -45,7 +45,7 @@ Live: SIWC proof of concept run once, 2026-12-01 — verified (see [AI_INTEGRATI
 | T07 | Hint then correct answer ⇒ assisted | `services::practice` · integration | Planned |
 | T08 | 3/5 then independent 5/5 | `domain::mastery` · unit | Planned |
 | T09 | Bookmark mastered question | `services::revision` (partial unique index) · integration | Planned |
-| T10 | Double-click add cheat entry | `services::cheatsheets` (`request_id` unique) · integration | Planned |
+| T10 | Double-click add cheat entry | `services::cheatsheets::double_click_save_is_idempotent_and_duplicates_are_reported` + frontend form keeps one request id | ✔ Automated |
 | T11 | Close mid-round ⇒ resume exact question + draft | `services::practice` (`question_state`, round cursor) · integration | Planned |
 | T12 | Timer pause/restart/clock jump/sleep | `domain::timer`, `services::timer` with `FixedClock` · unit/integration | Planned (schema ready) |
 | T13 | Two windows start timer | Schema `UNIQUE(active_slot)` ✔; service-level double start · integration | Partial |
@@ -59,7 +59,7 @@ Live: SIWC proof of concept run once, 2026-12-01 — verified (see [AI_INTEGRATI
 | T21 | Google recurrence exception/deletion/transparent | `services::calendar_sync` busy normalization · unit with fixtures | Planned |
 | T22 | Paginated sync failure / 410 | `services::calendar_sync` with mocked HTTP · integration | Planned |
 | T23 | Disconnect Google | `services::calendar_sync` · integration | Planned |
-| T24 | Backup → restore on another machine | `services::backup` temp dirs · integration | Planned |
+| T24 | Backup → restore on another machine | `services::backup::backup_restores_into_fresh_workspace_without_secrets` (fresh data dir; no secrets in archive bytes) | ✔ Automated |
 | T25 | Windows + macOS builds | CI `build` job | Workflow added, **not yet run** |
 | T26 | Keyboard + screen reader | Component tests (roles/labels) + manual VoiceOver/Narrator pass | Planned |
 | T27 | Prompt injection in document | `services::ai_context` + validators with injected fixture | Planned |
@@ -137,3 +137,16 @@ Other new suites: chunking bounds/overlap/page labels (5), FTS injection safety 
 **Manual (Windows 11 debug build, synthetic fixtures from `scripts/dev/make_fixture_pdf.py`):** PDF import → PDF.js extraction (5 pages; printed labels i, ii, 1, 2, 3 stored exactly) → Ready; scanned PDF → "Scan — needs text" with manual-text workaround; source viewer renders pages under the production CSP; demo topic suggestions arrive as proposed + Demo; demo tutor answer streams with validated citations; a citation chip opens the exact page.
 
 **Not yet verified:** live ChatGPT in-app sign-in, a live tutor answer, json_schema support with plan tokens, revocation — pending a session with the owner. macOS (WKWebView) behaviour of the PDF.js legacy build — pending a real-Mac smoke test.
+
+## 9. Phase 7 tests (cheat sheets, backup/restore) — 2026-12-02
+
+| Area | Tests | Covers |
+|---|---|---|
+| Sanitizer (`domain::rich_text`) | `strips_script_and_event_handlers`, `neutralizes_dangerous_urls`, `drops_svg_iframe_style_with_content`, `attribute_breakout_is_escaped`, `unclosed_and_misnested_tags_are_balanced`, `keeps_allowed_structure_and_math` | XSS vectors, structure kept |
+| Markdown / text | `plain_text_and_markdown`, `markdown_escapes_syntax_in_text`, `markdown_math_and_code`, `markdown_to_html_is_safe`, `normalized_key_ignores_case_and_punctuation` | export escaping, AI text → safe HTML, duplicate keys |
+| Cheat sheets (`services::cheatsheets`) | `double_click_save_is_idempotent_and_duplicates_are_reported` (T10), `merge_appends_and_is_idempotent`, `stored_html_is_sanitized`, `placeholder_never_contains_the_answer_and_answer_requires_submission`, `revealing_allows_the_answer_and_edited_placeholders_keep_text`, `derived_views_filter_without_changing_entries`, `cross_course_sources_and_sheets_rejected`, `markdown_export_escapes_and_lists_sources`, `only_empty_chapter_sheets_can_be_archived`, `draft_source_deserializes_from_camel_case_ipc` | spec §9 rules |
+| Backup (`services::backup`) | `backup_restores_into_fresh_workspace_without_secrets` (T24), `zip_slip_and_unexpected_entries_rejected`, `tampered_file_fails_integrity_check`, `newer_schema_backup_refused`, `failure_mid_restore_leaves_original_intact` (T28: failure after DB swap and after files swap), `restore_refused_while_timer_runs_and_token_validated` | spec §14 |
+| Frontend (Vitest) | `richHtml.test.ts` (DOMPurify allowlist, KaTeX render, no `\href` injection), `AddToCheatSheet.test.tsx` (placeholder default never requests the answer; reveal warns and calls `onRevealRequest` first) | design §6.10 item 4 |
+
+Not automated: TipTap editing interactions (Playwright still deferred), restore on a real second machine (T24 is simulated with a fresh data dir), macOS file dialogs.
+

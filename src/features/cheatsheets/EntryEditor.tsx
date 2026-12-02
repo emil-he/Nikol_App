@@ -165,13 +165,8 @@ export function EntryEditor({
         onMath={() => setPending({ kind: "math", value: "", pos: null })}
       />
       {pending && (
-        <form
-          className="flex items-center gap-2 border-b border-line-subtle bg-inset px-3 py-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            applyPending();
-          }}
-        >
+        // Not a <form>: this sits inside the entry form, and nested forms have undefined submit behaviour.
+        <div role="group" aria-label={pending.kind === "link" ? "Edit link" : "Edit formula"} className="flex items-center gap-2 border-b border-line-subtle bg-inset px-3 py-2">
           <label className="shrink-0 text-caption text-fg-secondary" htmlFor="entry-pending">
             {pending.kind === "link" ? "Link address" : "Formula (LaTeX)"}
           </label>
@@ -183,21 +178,30 @@ export function EntryEditor({
             placeholder={pending.kind === "link" ? "https://…" : "e.g. WACC = \\frac{E}{V} r_E + \\frac{D}{V} r_D (1 - T)"}
             className={pending.kind === "math" ? "font-mono" : undefined}
             onChange={(e) => setPending({ ...pending, value: e.target.value })}
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
             onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                e.stopPropagation();
+                applyPending();
+              }
               if (e.key === "Escape") {
                 e.preventDefault();
+                e.stopPropagation();
                 setPending(null);
                 editor.commands.focus();
               }
             }}
           />
-          <Button type="submit" size="sm" variant="secondary">
+          <Button size="sm" variant="secondary" onClick={applyPending}>
             {pending.kind === "link" ? (pending.value ? "Apply" : "Remove link") : pending.pos !== null ? (pending.value ? "Update" : "Remove") : "Insert"}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setPending(null)}>
             Cancel
           </Button>
-        </form>
+        </div>
       )}
       <EditorContent editor={editor} />
     </div>

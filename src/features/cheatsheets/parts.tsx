@@ -111,6 +111,7 @@ export function EntryForm({
   onCancel,
   proposed,
   saveLabel,
+  bare,
 }: {
   courseId: string;
   draft?: CheatDraft;
@@ -121,6 +122,8 @@ export function EntryForm({
   onCancel: () => void;
   /** AI proposal styling (dashed accent border) until saved. */
   proposed?: boolean;
+  /** Inside a popover: no own border/padding (no card-in-card). */
+  bare?: boolean;
   saveLabel?: string;
 }) {
   const qc = useQueryClient();
@@ -184,8 +187,9 @@ export function EntryForm({
   return (
     <form
       className={cn(
-        "flex flex-col gap-3 rounded-lg border bg-surface p-4",
-        proposed ? "border-dashed border-accent-soft-border" : "border-line",
+        "flex flex-col gap-3",
+        !bare && "rounded-lg border bg-surface p-4",
+        !bare && (proposed ? "border-dashed border-accent-soft-border" : "border-line"),
       )}
       onSubmit={(e) => {
         e.preventDefault();

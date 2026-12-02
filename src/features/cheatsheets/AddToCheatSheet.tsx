@@ -167,6 +167,7 @@ export function AddToCheatSheetButton({ source, size = "sm", className }: { sour
               draft={draft}
               sheets={sheets.data ?? []}
               proposed={draft.origin !== "correct_answer" || draft.isDemo}
+              bare
               onDone={() => {
                 setOpen(false);
                 reset();

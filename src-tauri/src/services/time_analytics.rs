@@ -37,6 +37,9 @@ pub struct RangeSpec {
     pub semester_id: Option<String>,
     #[serde(default = "yes")]
     pub include_archived: bool,
+    /// Restrict to one course (Course › Analytics). Global views exclude the example course.
+    #[serde(default)]
+    pub course_id: Option<String>,
 }
 fn yes() -> bool {
     true
@@ -330,12 +333,28 @@ pub fn time_analytics(db: &Db, clock: &dyn Clock, spec: RangeSpec) -> AppResult<
         let mut daily: BTreeMap<NaiveDate, DayPoint> = BTreeMap::new();
         let mut linked = 0i64;
         let mut total = 0i64;
+        let examples: std::collections::HashSet<String> = {
+            let mut st = c.prepare("SELECT id FROM course WHERE is_example = 1")?;
+            let v = st.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<_, _>>()?;
+            v
+        };
+        let keep = |course: &Option<String>| -> bool {
+            match (&spec.course_id, course) {
+                (Some(f), Some(cid)) => f == cid,
+                (Some(_), None) => false,
+                (None, Some(cid)) => !examples.contains(cid),
+                (None, None) => true,
+            }
+        };
         let mut includes_active = false;
         let mut counted_sessions = 0i64;
         for s in &sessions {
             let units = session_units(c, s, window, tz, now)?;
             let mut session_total = 0;
             for u in units {
+                if !keep(&u.attr.course_id) {
+                    continue;
+                }
                 for (d, secs) in u.days {
                     if secs <= 0 {
                         continue;
@@ -362,10 +381,12 @@ pub fn time_analytics(db: &Db, clock: &dyn Clock, spec: RangeSpec) -> AppResult<
         }
         // Planned blocks (from the planner) clipped to the range.
         let mut st = c.prepare(
-            "SELECT start_at, end_at FROM schedule_block WHERE state IN ('planned','in_progress','completed','missed','skipped')
-               AND start_at < ?2 AND end_at > ?1",
+            "SELECT b.start_at, b.end_at FROM schedule_block b LEFT JOIN course co ON co.id = b.course_id
+             WHERE b.state IN ('planned','in_progress','completed','missed','skipped') AND b.start_at < ?2 AND b.end_at > ?1
+               AND (CASE WHEN ?3 IS NULL THEN COALESCE(co.is_example, 0) = 0 ELSE b.course_id = ?3 END)",
         )?;
-        let blocks: Vec<Interval> = st.query_map(params![range.start_ms, range.end_ms], |r| Ok(Interval::new(r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        let blocks: Vec<Interval> =
+            st.query_map(params![range.start_ms, range.end_ms, spec.course_id], |r| Ok(Interval::new(r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
         let mut planned_s = 0;
         for b in &blocks {
             if let Some(iv) = b.intersect(&window) {
@@ -597,7 +618,7 @@ mod tests {
     }
 
     fn spec(kind: &str, anchor: &str) -> RangeSpec {
-        RangeSpec { kind: kind.into(), anchor: Some(anchor.into()), start: None, end: None, semester_id: None, include_archived: true }
+        RangeSpec { kind: kind.into(), anchor: Some(anchor.into()), start: None, end: None, semester_id: None, include_archived: true, course_id: None }
     }
 
     fn at(date: &str, minute: i64, tz: &str) -> i64 {
@@ -670,7 +691,7 @@ mod tests {
             tz,
         )
         .unwrap_or_else(|e| panic!("{e:?}"));
-        let r = time_analytics(&db, &clock, RangeSpec { kind: "custom".into(), anchor: None, start: Some("2026-10-24".into()), end: Some("2026-10-25".into()), semester_id: None, include_archived: true }).unwrap();
+        let r = time_analytics(&db, &clock, RangeSpec { kind: "custom".into(), anchor: None, start: Some("2026-10-24".into()), end: Some("2026-10-25".into()), semester_id: None, include_archived: true, course_id: None }).unwrap();
         assert_eq!(r.total_s, 6 * 3600);
         let by: HashMap<_, _> = r.daily.iter().map(|d| (d.date.clone(), d.total_s)).collect();
         assert_eq!(by["2026-10-24"], 3600);

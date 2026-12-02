@@ -280,6 +280,17 @@ pub fn run() {
             commands::cheatsheets::backup_inspect,
             commands::cheatsheets::backup_discard,
             commands::cheatsheets::backup_restore,
+            // insights (Phase 8): dashboard, learning analytics, suggested tasks, example course
+            commands::insights::dashboard_today,
+            commands::insights::learning_analytics,
+            commands::insights::suggestions_list,
+            commands::insights::suggestions_for_assessment,
+            commands::insights::suggestions_confirm,
+            commands::insights::assignment_propose_tasks,
+            commands::insights::revision_tasks_pending,
+            commands::insights::example_course_status,
+            commands::insights::example_course_create,
+            commands::insights::example_course_remove,
         ])
         .build(tauri::generate_context!())
         .expect("error while building StudySpace")

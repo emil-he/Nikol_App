@@ -296,9 +296,11 @@ export function TutorTab({ course, onAddToCheatSheet }: TutorTabProps) {
   const shown = messages.data ?? [];
 
   return (
-    <div className="grid h-[calc(100vh-260px)] min-h-[460px] grid-cols-[240px_minmax(0,1fr)] gap-6">
+    // Container-responsive: next to the source viewer the conversation list folds into a picker.
+    <div className="@container">
+    <div className="grid h-[calc(100vh-260px)] min-h-[460px] grid-cols-1 gap-6 @3xl:grid-cols-[240px_minmax(0,1fr)]">
       <PlanWelcome />
-      <aside className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface" aria-label="Conversations">
+      <aside className="hidden min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface @3xl:flex" aria-label="Conversations">
         <div className="flex items-center justify-between border-b border-line-subtle px-3 py-2">
           <h2 className="text-callout font-semibold text-fg">Conversations</h2>
           <Button size="icon-sm" variant="ghost" aria-label="New conversation" loading={createConv.isPending} onClick={() => createConv.mutate()}>
@@ -331,6 +333,15 @@ export function TutorTab({ course, onAddToCheatSheet }: TutorTabProps) {
       <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface" aria-label="Tutor chat">
         <div className="flex flex-wrap items-center gap-2 border-b border-line-subtle px-4 py-2">
           <CourseChip color={course.color} code={course.code} />
+          {list.length > 0 && (
+            <Select inputSize="sm" aria-label="Conversation" value={activeId ?? ""} onChange={(e) => setActiveId(e.target.value || null)} className="w-44 @3xl:hidden">
+              {list.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title}
+                </option>
+              ))}
+            </Select>
+          )}
           <Tooltip content={policy.help}>
             <button
               type="button"
@@ -482,6 +493,7 @@ export function TutorTab({ course, onAddToCheatSheet }: TutorTabProps) {
           </div>
         </form>
       </section>
+    </div>
     </div>
   );
 }

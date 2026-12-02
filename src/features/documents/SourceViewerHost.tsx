@@ -9,6 +9,7 @@ import { documentsApi } from "@/lib/ipc/documents";
 import { isIpcError } from "@/lib/ipc/client";
 import { useSourceViewer } from "./sourceViewer";
 import { openPdf, type PdfDocument } from "./pdf";
+import { useApp } from "@/app/appStore";
 
 const WIDTH_KEY = "studyspace.viewerWidth";
 const MIN_W = 420;
@@ -106,6 +107,24 @@ export function SourceViewerHost() {
       panelRef.current?.focus();
     }
   }, [target]);
+
+  // Keep the reading column usable: if the window is narrow, collapse the sidebar
+  // while the viewer is open and restore it on close (only if we collapsed it).
+  const autoCollapsed = React.useRef(false);
+  const open = !!target;
+  React.useEffect(() => {
+    if (open) {
+      const sidebar = useApp.getState().settings?.preferences.appearance.sidebarWidth ?? 232;
+      if (!useApp.getState().focusMode && window.innerWidth - sidebar - width < 600) {
+        useApp.getState().setFocusMode(true);
+        autoCollapsed.current = true;
+      }
+    } else if (autoCollapsed.current) {
+      useApp.getState().setFocusMode(false);
+      autoCollapsed.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on open/close
+  }, [open]);
 
   const meta = useQuery({
     queryKey: ["source-meta", target?.chunkId],

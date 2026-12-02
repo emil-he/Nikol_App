@@ -88,7 +88,7 @@ UI (all states: empty, loading, error, offline) · persistence · server-side va
 
 ## 6. Phase 5 tests (documents, retrieval, AI) — 2026-12-02
 
-`cargo test --lib`: **72 passed** on the Phase 5 branch (25 pre-existing + 47 new). `npx vitest run`: 4 passed (`features/tutor/markdown.test.ts`).
+`cargo test --lib`: **72 passed** on the Phase 5 branch (25 pre-existing + 47 new). `npx vitest run`: 8 passed (`features/tutor/markdown.test.ts` — sanitizing, no links, focusable citations; `features/documents/pdf.test.ts` — PDF text reconstruction).
 
 | Spec ID | Covered by | Status |
 |---|---|---|

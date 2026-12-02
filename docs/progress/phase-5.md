@@ -22,7 +22,8 @@ Branch: `worktree-agent-a218c1d847eff4af5` (from `1b7525b`). Exit criterion (spe
 | Item | State |
 |---|---|
 | Rust unit/integration tests | 72 passing (`cargo test --lib`; 47 new) |
-| Frontend | `tsc --noEmit` clean, `vitest` 4 passing, `vite build` OK |
+| Frontend | `tsc --noEmit` clean, `vitest` 8 passing, `vite build` OK |
+| Design review #2 | P1 ×2 fixed; P2 fixed except P2-7 (timer setting, Phase 2 area) and in-page passage highlighting (viewer shows the cited passage strip instead, labelled as such); dark-mode set captured |
 | Manual UI pass (Windows 11, debug build, synthetic PDFs) | Done — see TEST_PLAN §6 |
 | Demo provider | Implemented; all output labelled Demo |
 | ChatGPT provider HTTP shapes | Tested against a local fake server |
@@ -33,7 +34,7 @@ Branch: `worktree-agent-a218c1d847eff4af5` (from `1b7525b`). Exit criterion (spe
 
 - [ADR-0008](../adr/0008-renderer-pdf-extraction.md) renderer-side PDF.js extraction (legacy build; same-origin `/pdfjs/` assets via a Vite plugin; QuickJS not shipped).
 - [ADR-0009](../adr/0009-ai-provider-dispatch-structured-output.md) enum provider dispatch, demo provider only when not connected, structured-output fallback.
-- Migration `0004_documents_ai.sql` (reserved number): page quality detail, `structured_output`, `models_json`.
+- Migration `0003_documents_ai.sql` (version 3, after main's `0002_planning.sql`): page quality detail, `structured_output`, `models_json`. Additive columns only; no new tables, so the course purge needs no new child-table deletes.
 
 ## Open issues / follow-ups
 
@@ -41,4 +42,5 @@ Branch: `worktree-agent-a218c1d847eff4af5` (from `1b7525b`). Exit criterion (spe
 - Conversation summaries are bounded to the last 8 turns (no rolling summary yet).
 - `document_import` accepts any user-chosen path (dialog/drag-drop) and validates it; there is no OS-level path allow-list (documented in SECURITY §9).
 - Settings page section nav does not scroll-spy (pre-existing, not Phase 5).
-- Dev databases created by this branch are at `user_version = 4`; after merging migrations 0002/0003 they must be recreated (fresh databases migrate 1→2→3→4 correctly).
+- Scratch databases created on this branch before the renumbering are at `user_version = 4` and will be refused by the merged app (newer-schema guard); recreate them. No real database exists at that version.
+- Course purge leaves an empty `files/<course_id>/` folder behind after deleting the course's managed files (cosmetic).

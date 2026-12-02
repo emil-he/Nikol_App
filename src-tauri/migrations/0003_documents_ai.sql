@@ -1,4 +1,4 @@
--- StudySpace schema v4 (Phase 5): document extraction quality detail and
+-- StudySpace schema v3 (Phase 5): document extraction quality detail and
 -- ChatGPT plan provider capability cache. Additive only.
 
 ALTER TABLE document_version ADD COLUMN low_text_pages INTEGER NOT NULL DEFAULT 0;

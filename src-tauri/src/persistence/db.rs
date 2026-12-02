@@ -12,8 +12,8 @@ use std::sync::{Mutex, MutexGuard};
 /// Ordered list of embedded migrations. Never edit a shipped migration; append a new one.
 pub const MIGRATIONS: &[(i64, &str)] = &[
     (1, include_str!("../../migrations/0001_initial.sql")),
-    // 2 and 3 are reserved for Phase 2 / Phase 3 (parallel branches).
-    (4, include_str!("../../migrations/0004_documents_ai.sql")),
+    // Version 2 (0002_planning.sql) comes from the Phase 2/3 merge on main.
+    (3, include_str!("../../migrations/0003_documents_ai.sql")),
 ];
 
 pub fn latest_schema_version() -> i64 {

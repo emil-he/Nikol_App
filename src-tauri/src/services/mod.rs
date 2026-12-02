@@ -1,5 +1,9 @@
+pub mod assessments;
+pub mod assignments;
 pub mod availability;
 pub mod courses;
 pub mod dashboard;
+pub mod planner;
 pub mod planning_revision;
 pub mod settings;
+pub mod tasks;

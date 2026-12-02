@@ -10,6 +10,7 @@ import { AnalyticsPage } from "@/features/analytics/AnalyticsPage";
 import { PlannerPage } from "@/features/planner/PlannerPage";
 import { AssignmentsPage } from "@/features/planner/AssignmentsPage";
 import { useApp } from "./appStore";
+import { CheatSheetsPage } from "@/features/cheatsheets/CheatSheetsPage";
 
 function Landing() {
   const landing = useApp((s) => s.settings?.landingPage);
@@ -30,7 +31,7 @@ export const router = createHashRouter([
       { path: "/timer", element: <TimerPage /> },
       { path: "/analytics", element: <AnalyticsPage /> },
       { path: "/revision", element: <Interim title="Revision" /> },
-      { path: "/cheatsheets", element: <Interim title="Cheat Sheets" /> },
+      { path: "/cheatsheets", element: <CheatSheetsPage /> },
       { path: "/settings", element: <SettingsPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],

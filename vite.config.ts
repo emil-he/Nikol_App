@@ -68,5 +68,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     css: false,
+    // Agent worktrees live under .claude/; never pick up their copies of the tests.
+    exclude: ["**/node_modules/**", "**/dist/**", ".claude/**", "src-tauri/**"],
   },
 });

@@ -1,6 +1,10 @@
+pub mod ai_connection;
+pub mod ai_context;
 pub mod availability;
 pub mod courses;
 pub mod dashboard;
 pub mod documents;
+pub mod inventory;
 pub mod planning_revision;
 pub mod settings;
+pub mod tutor;

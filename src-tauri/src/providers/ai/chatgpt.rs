@@ -35,6 +35,9 @@ pub struct ChatGptProvider {
     api_base: String,
     token_url: String,
     cache: tokio::sync::Mutex<Option<TokenSet>>,
+    /// The cached token set is newer than the vault (a save failed); retry the persist
+    /// on the next access (review M7).
+    persist_pending: std::sync::atomic::AtomicBool,
 }
 
 impl ChatGptProvider {
@@ -44,7 +47,7 @@ impl ChatGptProvider {
 
     /// Test constructor pointing at local fake endpoints.
     pub fn with_endpoints(db: Arc<Db>, clock: SharedClock, store: Arc<dyn TokenStore>, api_base: String, token_url: String) -> Self {
-        Self { db, clock, store, api_base, token_url, cache: tokio::sync::Mutex::new(None) }
+        Self { db, clock, store, api_base, token_url, cache: tokio::sync::Mutex::new(None), persist_pending: std::sync::atomic::AtomicBool::new(false) }
     }
 
     pub fn api_base(&self) -> &str {
@@ -61,13 +64,18 @@ impl ChatGptProvider {
 
     /// Replace cached + stored tokens after sign-in.
     pub async fn install_tokens(&self, tokens: TokenSet) -> AppResult<()> {
+        // Take the cache lock first so an in-flight refresh can't interleave and leave a
+        // different account's tokens in the vault (review M7).
+        let mut guard = self.cache.lock().await;
         self.store.save(&tokens)?;
-        *self.cache.lock().await = Some(tokens);
+        *guard = Some(tokens);
+        self.persist_pending.store(false, std::sync::atomic::Ordering::SeqCst);
         Ok(())
     }
 
     pub async fn clear_tokens(&self) -> AppResult<Option<TokenSet>> {
         let mut guard = self.cache.lock().await;
+        self.persist_pending.store(false, std::sync::atomic::Ordering::SeqCst);
         let current = match guard.take() {
             Some(t) => Some(t),
             None => self.store.load().ok().flatten(),
@@ -80,6 +88,23 @@ impl ChatGptProvider {
         let now = self.clock.now_ms();
         let _ = self.db.with(|c| {
             c.execute("UPDATE ai_connection SET status = ?1, status_detail = ?2, updated_at = ?3 WHERE id = 1", params![status, detail, now])?;
+            Ok(())
+        });
+    }
+
+    fn set_persist_warning(&self) {
+        let _ = self.db.with(|c| {
+            c.execute(
+                "UPDATE ai_connection SET status_detail = ?1 WHERE id = 1",
+                ["Your ChatGPT sign-in couldn't be saved to the system keychain. StudySpace keeps it for this session and will retry."],
+            )?;
+            Ok(())
+        });
+    }
+
+    fn clear_persist_warning(&self) {
+        let _ = self.db.with(|c| {
+            c.execute("UPDATE ai_connection SET status_detail = NULL WHERE id = 1 AND status = 'connected'", [])?;
             Ok(())
         });
     }
@@ -110,6 +135,14 @@ impl ChatGptProvider {
         if guard.is_none() {
             *guard = self.store.load()?;
         }
+        if self.persist_pending.load(std::sync::atomic::Ordering::SeqCst) {
+            if let Some(t) = guard.as_ref() {
+                if self.store.save(t).is_ok() {
+                    self.persist_pending.store(false, std::sync::atomic::Ordering::SeqCst);
+                    self.clear_persist_warning();
+                }
+            }
+        }
         let Some(current) = guard.clone() else {
             self.set_status("needs_reauth", Some("Not signed in."));
             return Err(AppError::new(ErrorCode::AuthRequired, "Connect ChatGPT in Settings to use AI features.").retryable(false));
@@ -120,10 +153,16 @@ impl ChatGptProvider {
         }
         match oauth::refresh_at(&self.token_url, &current, now).await {
             Ok(next) => {
-                // Persist the rotated set atomically before using it.
-                self.store.save(&next)?;
+                // The old refresh token is now invalid server-side, so the rotated set
+                // must win in memory even if the vault write fails (review M7).
                 let token = next.access_token.clone();
+                let save = self.store.save(&next);
                 *guard = Some(next);
+                if let Err(e) = save {
+                    tracing::warn!("could not save rotated ChatGPT sign-in to the keychain; will retry: {}", e.message);
+                    self.persist_pending.store(true, std::sync::atomic::Ordering::SeqCst);
+                    self.set_persist_warning();
+                }
                 Ok(token)
             }
             Err(e) if e.code == ErrorCode::AuthRequired => {
@@ -283,7 +322,7 @@ pub fn parse_structured<T: DeserializeOwned>(text: &str) -> AppResult<T> {
 mod tests {
     use super::*;
     use crate::domain::clock::FixedClock;
-    use crate::providers::ai::token_store::MemoryStore;
+    use crate::providers::ai::token_store::{MemoryStore, TokenStore};
     use crate::providers::ai::AiContext;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -454,6 +493,63 @@ mod tests {
         assert_eq!(refreshed.load(Ordering::SeqCst), 1);
         assert_eq!(calls.load(Ordering::SeqCst), 2, "one failed call, one retry after refresh");
         assert_eq!(store.load().unwrap().unwrap().access_token, "A2");
+    }
+
+    /// A keychain that fails the first `fail_saves` writes (e.g. locked keychain).
+    struct FlakyStore {
+        inner: MemoryStore,
+        fail_saves: AtomicUsize,
+    }
+    impl TokenStore for FlakyStore {
+        fn load(&self) -> AppResult<Option<TokenSet>> {
+            self.inner.load()
+        }
+        fn save(&self, t: &TokenSet) -> AppResult<()> {
+            if self.fail_saves.load(Ordering::SeqCst) > 0 {
+                self.fail_saves.fetch_sub(1, Ordering::SeqCst);
+                return Err(AppError::storage("keychain locked"));
+            }
+            self.inner.save(t)
+        }
+        fn delete(&self) -> AppResult<()> {
+            self.inner.delete()
+        }
+    }
+
+    /// Review M7: if saving the rotated token set fails, the new refresh token must stay
+    /// in memory (the old one is now invalid server-side) and be persisted on the next
+    /// opportunity, never reusing the old refresh token.
+    #[tokio::test]
+    async fn rotated_tokens_survive_a_failed_keychain_save() {
+        let refreshes = Arc::new(AtomicUsize::new(0));
+        let r2 = refreshes.clone();
+        let base = fake_server(move |path, body| {
+            assert_eq!(path, "/oauth/token");
+            assert!(body.contains("refresh_token=R1"), "the old refresh token must never be reused");
+            r2.fetch_add(1, Ordering::SeqCst);
+            (200, "application/json", r#"{"access_token":"A2","refresh_token":"R2","expires_in":3600,"scope":"openid chatgpt.tokens.use.direct"}"#.into())
+        })
+        .await;
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        db.with(|c| {
+            c.execute("INSERT INTO ai_connection(id, provider, status, plan_usage_enabled, model, updated_at) VALUES (1, 'chatgpt_plan', 'connected', 1, 'gpt-test', 0)", [])?;
+            Ok(())
+        })
+        .unwrap();
+        let clock = Arc::new(FixedClock::new(1_000_000));
+        let store = Arc::new(FlakyStore { inner: MemoryStore::default(), fail_saves: AtomicUsize::new(0) });
+        store
+            .save(&TokenSet { access_token: "A1".into(), refresh_token: Some("R1".into()), id_token: None, expires_at: 1_000_000 + 60_000, scope: oauth::SCOPES.into(), client_id: "oaiapp_x".into() })
+            .unwrap();
+        store.fail_saves.store(1, Ordering::SeqCst);
+        let p = ChatGptProvider::with_endpoints(db, clock, store.clone(), format!("{base}/v1"), format!("{base}/oauth/token"));
+        // Refresh succeeds, the save fails: the new token is still used.
+        assert_eq!(p.access_token(false).await.unwrap(), "A2");
+        assert_eq!(store.load().unwrap().unwrap().refresh_token.as_deref(), Some("R1"), "save failed");
+        // Next call retries the persist (no second refresh).
+        assert_eq!(p.access_token(false).await.unwrap(), "A2");
+        assert_eq!(store.load().unwrap().unwrap().refresh_token.as_deref(), Some("R2"));
+        assert_eq!(refreshes.load(Ordering::SeqCst), 1);
     }
 
     #[test]

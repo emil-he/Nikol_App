@@ -1,6 +1,6 @@
 [package]
 name = "studyspace"
-version = "0.9.0"
+version = "0.9.1"
 description = "StudySpace — local-first study workspace"
 authors = ["StudySpace contributors"]
 license = "MIT"

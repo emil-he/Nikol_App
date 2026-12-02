@@ -1,0 +1,34 @@
+import { createHashRouter, Navigate } from "react-router-dom";
+import { AppShell } from "./shell/AppShell";
+import { Interim } from "./Interim";
+import { Overview } from "@/features/dashboard/Overview";
+import { CourseLibrary } from "@/features/courses/CourseLibrary";
+import { CourseWorkspace } from "@/features/courses/CourseWorkspace";
+import { SettingsPage } from "@/features/settings/SettingsPage";
+import { useApp } from "./appStore";
+
+function Landing() {
+  const landing = useApp((s) => s.settings?.landingPage);
+  return landing === "courses" ? <Navigate to="/courses" replace /> : <Overview />;
+}
+
+export const router = createHashRouter([
+  {
+    element: <AppShell />,
+    children: [
+      { path: "/", element: <Landing /> },
+      { path: "/overview", element: <Overview /> },
+      { path: "/courses", element: <CourseLibrary /> },
+      { path: "/courses/:courseId", element: <CourseWorkspace /> },
+      { path: "/courses/:courseId/:tab", element: <CourseWorkspace /> },
+      { path: "/planner", element: <Interim title="Planner" /> },
+      { path: "/assignments", element: <Interim title="Assignments" /> },
+      { path: "/timer", element: <Interim title="Timer" /> },
+      { path: "/analytics", element: <Interim title="Analytics" /> },
+      { path: "/revision", element: <Interim title="Revision" /> },
+      { path: "/cheatsheets", element: <Interim title="Cheat Sheets" /> },
+      { path: "/settings", element: <SettingsPage /> },
+      { path: "*", element: <Navigate to="/" replace /> },
+    ],
+  },
+]);

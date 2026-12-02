@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FBFAF6"/>
+      <stop offset="1" stop-color="#EEECE4"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#1F1B14" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+  <!-- macOS icon grid: 824px body, 100px inset -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#paper)" filter="url(#shadow)"/>
+  <rect x="100.5" y="100.5" width="823" height="823" rx="185.5" fill="none" stroke="#DEDAD2" stroke-width="1"/>
+  <!-- open book -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M512 352 C 452 316 372 304 284 312 L 284 676 C 372 668 452 680 512 716 Z" fill="#FFFFFF" stroke="#2C5BC9" stroke-width="30"/>
+    <path d="M512 352 C 572 316 652 304 740 312 L 740 676 C 652 668 572 680 512 716 Z" fill="#FFFFFF" stroke="#2C5BC9" stroke-width="30"/>
+    <!-- text lines on the right page -->
+    <path d="M568 418 L 684 410" stroke="#8FB0F7" stroke-width="20"/>
+    <path d="M568 482 L 684 474" stroke="#8FB0F7" stroke-width="20"/>
+    <path d="M568 546 L 648 540" stroke="#8FB0F7" stroke-width="20"/>
+    <!-- margin mark on the left page -->
+    <path d="M356 404 L 356 604" stroke="#2C5BC9" stroke-width="20" opacity="0.35"/>
+  </g>
+</svg>

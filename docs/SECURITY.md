@@ -1,0 +1,92 @@
+# StudySpace — Security and Privacy
+
+**Scope:** single-user, local-first desktop app. **Status labels:** implemented / planned.
+
+## 1. Assets and trust boundaries
+
+| Asset | Where | Protection |
+|---|---|---|
+| ChatGPT OAuth tokens (access, rotating refresh, ID) | OS vault only | Keychain / Credential Manager via `keyring`; never in DB, logs, IPC, exports, backups |
+| Google OAuth tokens (Phase 4) | OS vault only | same |
+| Course data, attempts, sessions, calendar cache | `<app-data>/studyspace.sqlite3` | OS user account + full-disk encryption (not app-encrypted) |
+| Imported documents | `<app-data>/files/` | managed copies, path-validated |
+| User machine | — | no remote code, no shell, least-privilege IPC |
+
+Boundaries: **renderer** (untrusted-ish UI, treated as if compromisable) ↔ **Rust core** (validates every command) ↔ **network** (OpenAI, Google only, HTTPS/rustls) ↔ **untrusted content** (imported documents, model output, calendar data).
+
+## 2. Threats and controls
+
+| Threat | Control | Status |
+|---|---|---|
+| Script injection in the webview (via documents, model output, calendar text) | Restrictive CSP (below); `freezePrototype`; React escaping; rich text sanitized with DOMPurify before render and sanitized again on write (`cheat_entry.body_html`); no `dangerouslySetInnerHTML` without sanitization; external links open in the system browser via `opener` | CSP implemented; sanitization planned with cheat sheets/tutor |
+| Renderer abusing IPC | Only typed StudySpace commands; no `fs`, `shell`, `http` plugins; every command validates ids, ownership (same-course checks) and bounds server-side | Implemented for existing commands |
+| Prompt injection in uploaded documents (T27) | Documents and model output are **data**: the model only proposes; backend validates structure, citations (must be ⊂ evidence sent), scope and scores; no tool execution, no model-controlled writes, no browsing; actions require user confirmation via normal commands | Design; enforced in Phase 5–6 |
+| Fabricated sources/grades (T05) | Citation membership checks, rubric-id checks, backend-computed scores, errors never become zero grades | Phase 6 |
+| OAuth interception / CSRF | System browser; loopback listener bound to **127.0.0.1 only** on an ephemeral port; random `state` (validated) and `nonce` (checked in ID token); PKCE S256; 10-minute timeout; ID token signature (JWKS, RS256 only), issuer, audience, expiry verified; no client secret embedded | Implemented (`providers/chatgpt/oauth.rs`, tested) |
+| Token leakage | Vault-only storage; `TokenSet` `Debug` redacts secrets (tested); error messages strip URLs (`without_url()`); tokens never cross IPC | Redaction implemented; vault integration Phase 5 |
+| Path traversal / unsafe files | `platform::files::resolve_managed` rejects absolute paths and `..`/root/prefix components (tested); MIME/signature validation, size limits, no macro execution, no archive expansion without limits | Path check implemented; import checks Phase 5 |
+| Spreadsheet formula injection in CSV exports | Prefix cells starting with `= + - @ \t \r` with `'` | Planned (Phase 7) |
+| Silent costs | No paid API provider implemented; no fallback; no background quota use | Implemented by design |
+| Data loss / corruption | Transactions for multi-statement writes; migrations transactional with pre-migration backup; backups via SQLite backup API; restore via staging + validation + backup of current | Migration path implemented; backup/restore Phase 7/9 |
+| Unauthorized calendar changes | Read-only scope by default; optional writes (P1) only to an app-owned calendar after explicit consent | Planned |
+| Supply chain | Lockfiles committed; owner-approved dependency list ([ADR-0002](adr/0002-dependencies.md)); actions pinned to major versions; no CDN/remote scripts or fonts | Implemented |
+
+## 3. Content Security Policy (`src-tauri/tauri.conf.json`)
+
+```json
+"csp": {
+  "default-src": "'self'",
+  "script-src": "'self' 'wasm-unsafe-eval'",
+  "style-src": "'self' 'unsafe-inline'",
+  "img-src": "'self' data: blob:",
+  "font-src": "'self' data:",
+  "worker-src": "'self' blob:",
+  "connect-src": "ipc: http://ipc.localhost",
+  "object-src": "'none'",
+  "base-uri": "'none'",
+  "frame-ancestors": "'none'",
+  "form-action": "'none'"
+},
+"freezePrototype": true
+```
+
+No remote origins: the renderer cannot reach the network at all; all network I/O happens in Rust. `wasm-unsafe-eval` and `blob:` workers exist for PDF.js; `unsafe-inline` styles for Radix positioning/dynamic widths.
+
+## 4. Capabilities (`src-tauri/capabilities/default.json`)
+
+```json
+"windows": ["main"],
+"permissions": [
+  "core:default",
+  "core:window:allow-start-dragging",
+  "core:window:allow-set-theme",
+  "core:window:allow-theme",
+  "dialog:allow-open", "dialog:allow-save", "dialog:allow-ask", "dialog:allow-confirm", "dialog:allow-message",
+  "notification:default",
+  "opener:allow-open-url"
+]
+```
+
+No filesystem, shell, process, HTTP or SQL plugins are exposed. File imports return paths from the native dialog to Rust commands, which copy and validate them.
+
+## 5. Logging and diagnostics
+
+- `tracing` with `studyspace_lib=info` by default (`RUST_LOG` overrides). Logs never include tokens, auth headers, raw calendar descriptions or course excerpts.
+- Errors carry a `correlationId` shown to the user only behind "Copy details".
+- **No telemetry**, no analytics service, no crash reporter.
+
+## 6. Data at rest and backups
+
+- The SQLite database and managed files are **not encrypted by StudySpace**; protection relies on the OS account and full-disk encryption (FileVault on macOS, BitLocker/Device Encryption on Windows). Users are told this in onboarding (data location) and the README.
+- Backups (planned) contain the database snapshot, files and a hash manifest — **never credentials**. Restoring requires reconnecting ChatGPT/Google. Optional encrypted backups are future work.
+- Users can export and delete their data and disconnect each service independently.
+
+## 7. Distribution
+
+- macOS builds are **ad-hoc signed, not notarized** ([ADR-0004](adr/0004-macos-target-and-signing.md)). Users must approve the first launch (README). Implications: no Apple-verified publisher identity; users should only install builds from this repository's CI artifacts/releases; we never instruct users to disable Gatekeeper globally.
+- No secrets are embedded in binaries or CI artifacts; CI needs no secrets.
+- Windows installer is unsigned; SmartScreen may warn.
+
+## 8. Accessibility as a safety property
+
+Status is never color-only; focus is always visible; destructive actions require confirmation naming the object, with archive as the reversible alternative.

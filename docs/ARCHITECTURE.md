@@ -1,0 +1,137 @@
+# StudySpace — Architecture
+
+**Status:** Phase 0 baseline, 2026-12-01. Labels: **implemented** (code exists and tests pass), **verified** (exercised live), **planned** (designed, not built), **mocked** (test double only).
+
+## 1. Platform
+
+Cross-platform, local-first desktop app; **macOS 12+ universal is the primary target**, Windows x64 is the development and secondary platform ([ADR-0001](adr/0001-stack-tauri-react-rust.md), [ADR-0004](adr/0004-macos-target-and-signing.md)).
+
+| Layer | Choice | Version (lockfile) |
+|---|---|---|
+| Desktop shell | Tauri 2 | tauri 2.13.0, @tauri-apps/cli 2.13.0 |
+| UI | React 19 + TypeScript (strict) + Vite + Tailwind v4, Radix primitives, lucide icons | see `package.json` |
+| UI state | TanStack Query (backend data), Zustand (ephemeral UI) | |
+| Backend | Rust (edition 2021), tokio | |
+| Database | SQLite via rusqlite (bundled, FTS5) | rusqlite 0.40.2 ([ADR-0003](adr/0003-sqlite-rusqlite.md)) |
+| Secrets | OS vault via `keyring` (macOS Keychain, Windows Credential Manager) | keyring 3.6.3 |
+| HTTP | reqwest (rustls) | 0.13.5 |
+| CI | GitHub Actions (Ubuntu, Windows, macOS runners) | `.github/workflows/ci.yml` |
+
+## 2. Layers
+
+```text
+React views + accessible controls                         src/features/*, src/components/ui/*, src/app/*
+  -> typed command client / query cache                    src/lib/ipc/{client,api,types}.ts, src/lib/query.ts
+  -> Tauri IPC (allowlisted capabilities)                  src-tauri/capabilities/default.json
+  -> Rust commands (thin, typed)                           src-tauri/src/commands/*
+  -> application services / transactions                   src-tauri/src/services/*
+  -> domain engines (pure, deterministic)                  src-tauri/src/domain/*
+  -> repositories + transactions -> SQLite + managed files src-tauri/src/persistence/db.rs, platform/files.rs, migrations/
+  -> narrow provider adapters -> ChatGPT / Google Calendar src-tauri/src/providers/*
+  -> OS adapter -> credentials, tray, notifications         src-tauri/src/platform/*
+```
+
+Rules (enforced by review, see [AGENTS.md](../AGENTS.md)): Rust owns persisted data, timer and scheduler state, credentials and validation. The renderer never receives OAuth tokens, never runs SQL and has no filesystem/shell/HTTP plugin access. Domain functions take an injected `Clock` and are unit-testable without I/O. Multi-statement writes go through `Db::tx` (IMMEDIATE transaction; commit only on `Ok`).
+
+## 3. Repository layout (actual)
+
+```text
+AGENTS.md  CLAUDE.md  README.md  LICENSE
+docs/            PRODUCT_SPEC, DESIGN_SYSTEM, ARCHITECTURE, DATABASE_SCHEMA, AI_INTEGRATION,
+                 SCHEDULING_ENGINE, SECURITY, TEST_PLAN, DEVELOPMENT_PROGRESS, DEVELOPMENT_INSTRUCTIONS, adr/
+src/
+  app/           App.tsx (bootstrap, onboarding gate), routes.tsx, appStore.ts, theme.ts, shell/{AppShell,Sidebar,Toolbar,sidebarCounts}
+  components/ui/ button, field, overlay (dialog/popover/tooltip/menu/inspector), status (chips/banner), misc (empty/error/meter/tabs/segmented/card), toast
+  features/      courses, onboarding, settings, dashboard, connections, timer, planner, documents, tutor, practice, revision, cheatsheets, analytics, backup
+  lib/           ipc/, query.ts, format.ts, platform.ts, cn.ts, useNow.ts
+  styles/        tokens.css (design tokens), index.css (Tailwind theme mapping)
+src-tauri/
+  src/           lib.rs (setup + command registry), state.rs, error.rs,
+                 commands/{core,courses,availability}, services/{settings,courses,availability,dashboard,planning_revision},
+                 domain/{clock,time}, persistence/db.rs, providers/chatgpt/{oauth,api}, platform/files.rs
+  migrations/    0001_initial.sql
+  examples/      siwc_poc.rs (Phase 0 live sign-in + inference proof)
+  capabilities/  default.json
+scripts/         screenshot-window.ps1 (Windows dev visual review)
+.github/workflows/ci.yml
+```
+
+## 4. Services
+
+| Service (dev instructions) | Module | Status |
+|---|---|---|
+| Course and chapter management (incl. topic inventory, semesters) | `services/courses.rs`, `commands/courses.rs`, `features/courses` | **Implemented** (unit-tested) |
+| Settings / profile / preferences | `services/settings.rs`, `commands/core.rs`, `features/settings`, `features/onboarding` | **Implemented** |
+| Availability (study windows, protected time, exceptions) | `services/availability.rs` | **Implemented** (scheduler consumption planned) |
+| Local persistence and file storage | `persistence/db.rs`, `platform/files.rs` | **Implemented** (migrations, backups-before-migrate, path validation) |
+| Document processing and retrieval | `services/documents.rs` (PDF.js extraction in renderer worker, chunking + FTS5 in Rust) | Planned (Phase 5) |
+| AI provider integration | `providers/chatgpt/{oauth,api}.rs` | OAuth + Responses streaming **implemented and verified live** via `examples/siwc_poc.rs`; app integration (vault, `AIProvider` trait, UI) planned |
+| AI context assembly | `services/ai_context.rs` | Planned (Phase 5) |
+| Question generation and grading | `services/practice.rs`, `domain/grading.rs` | Planned (Phase 6) |
+| Revision and mastery tracking | `domain/mastery.rs`, `services/revision.rs` | Planned (Phase 6–7) |
+| Cheat-sheet management | `services/cheatsheets.rs` | Planned (Phase 7) |
+| Study scheduling | `domain/scheduler.rs`, `services/planner.rs` — see [SCHEDULING_ENGINE.md](SCHEDULING_ENGINE.md) | Planned (Phase 3); `planning_revision` counter implemented |
+| Google Calendar synchronization | `providers/google/*`, `services/calendar_sync.rs` | Planned (Phase 4); blocked on owner OAuth client for live test |
+| Assignment management | `services/assignments.rs` | Planned (Phase 3) |
+| Time tracking | `services/timer.rs`, `domain/timer.rs` | Planned (Phase 2); schema + single-active constraint implemented |
+| Analytics | `domain/analytics.rs`, `services/analytics.rs` | Planned (Phase 2/8) |
+| Notifications | `platform/notify.rs` (tauri-plugin-notification) | Planned |
+| Import, export and backup | `services/backup.rs`, CSV/Markdown/ICS exporters | Planned (Phase 7/9); pre-migration backup implemented |
+| Sidebar/overview read models | `services/dashboard.rs` | Sidebar counts **implemented** |
+
+## 5. IPC pattern
+
+- Commands are `async fn` with `#[tauri::command]`, registered in `lib.rs` `generate_handler!`. Rust snake_case args are camelCase in JS (`client_timezone` → `clientTimezone`).
+- Results are `Result<T, AppError>`. `AppError` serializes to `{ code, message, retryable, correlationId, details? }` with codes: `auth_required, permission_denied, quota_exhausted, not_eligible, offline, invalid_input, not_found, conflict, stale_revision, source_insufficient, provider_error, storage_error, cancelled, internal` (`src-tauri/src/error.rs` ↔ `src/lib/ipc/client.ts`). SQLite UNIQUE violations map to `conflict`, FK/CHECK violations to `invalid_input`, busy/locked to retryable `storage_error`.
+- The renderer calls `call<T>(command, args)` which rethrows `IpcError`. Typed wrappers are grouped in `src/lib/ipc/api.ts`; DTO shapes in `src/lib/ipc/types.ts` mirror Rust `camelCase` structs (drift guarded by review today; a contract test is planned).
+- Retryable mutations carry a client `requestId` (`requestId()` in `client.ts`) stored in unique columns (`question_attempt.request_id`, `cheat_entry.request_id`) or `request_journal`.
+- Events (planned): timer state, import progress, calendar sync status, AI stream deltas, plan invalidated — subscribed per view and unsubscribed on unmount.
+
+## 6. Frontend state, routing, theming
+
+- **Backend data:** TanStack Query with central keys in `src/lib/query.ts` (`qk.*`). Retries only for `retryable` IPC errors. Mutations invalidate by key.
+- **Ephemeral UI:** Zustand (`app/appStore.ts`: bootstrap info, settings mirror, focus mode; `components/ui/toast.tsx`).
+- **Routing:** hash router (`createHashRouter`) so deep links survive reloads under Tauri's custom protocol.
+
+| Route | Screen | Status |
+|---|---|---|
+| `/` | Overview (or Courses per landing-page setting) | Interim |
+| `/courses` | Course library | Implemented |
+| `/courses/:courseId/:tab?` | Workspace: overview, materials, tutor, practice, revision, cheatsheets, analytics, settings | Overview, materials (chapters/topics), settings implemented; others interim |
+| `/planner`, `/assignments`, `/timer`, `/analytics`, `/revision`, `/cheatsheets` | Feature pages | Interim placeholders |
+| `/settings` | Settings | Implemented (connections/data sections interim) |
+
+- **Theming:** `src/styles/tokens.css` (from DESIGN_SYSTEM §2.7) + `index.css` (`@theme inline` mapping; default palette removed). `<html>` attributes set by `app/theme.ts`: `data-theme` (light/dark, resolved from System), `data-platform` (macos/windows), `data-density`, `data-text-size`, `data-reduced-motion`. Course color via `data-course="<key>"` with rgb-alpha tints ([ADR-0004](adr/0004-macos-target-and-signing.md)).
+- **Shell:** sidebar (resizable 200–320 px, collapsible, persisted in preferences), 52 px toolbar with drag region and a portal slot (`ToolbarSlot`) for page title/actions, persistent timer pill, connection status footer. Window uses `titleBarStyle: Overlay` + `trafficLightPosition {18, 19}` on macOS; native title bar on Windows.
+
+## 7. Background work (planned)
+
+| Job | Owner | Behaviour |
+|---|---|---|
+| Timer checkpoint | `services/timer.rs` tokio task | Writes `last_checkpoint_at` every `checkpointSeconds` (30 s); wall-clock gap > threshold ⇒ `session_gap` pending review |
+| Calendar polling | `services/calendar_sync.rs` | On launch/focus/manual + every `pollMinutes` (5) while running; backoff; resync on wake |
+| Document extraction | renderer PDF.js worker → `document_ingest_*` commands | Status `queued → extracting → indexing → ready/partial/failed`, cancellable |
+| Replan detection | `planning_revision` + debounced trigger | Preview computed against a revision; stale applies rejected |
+
+All long operations must be cancellable and leave state recoverable.
+
+## 8. AI provider architecture
+
+- `AIProvider` trait (planned) with `capabilities, connection_status, generate_inventory, generate_questions, evaluate_answer, explain, stream_chat, propose_tasks, propose_cheat_entry` (spec §6.2).
+- `ChatGPTPlanProvider` — built on the implemented `providers/chatgpt/oauth.rs` (PKCE, loopback, dynamic registration, ID-token validation, refresh rotation, revocation) and `api.rs` (models list, Responses SSE streaming, error mapping). Verified live 2026-12-01 — see [AI_INTEGRATION.md](AI_INTEGRATION.md).
+- `MockProvider` — deterministic, offline, every output flagged `is_demo` and rendered with the **Demo** chip.
+- `APIKeyProvider` — **deferred, not implemented**; would require explicit owner authorization and cost disclosure.
+- The model proposes content; deterministic services validate, score and persist. No model-controlled writes or tool execution.
+
+## 9. Window, tray and lifecycle (planned)
+
+- Single instance (`tauri-plugin-single-instance`, implemented): a second launch focuses the existing window.
+- Tray / macOS menu-bar extra with timer start/pause/resume/stop (Phase 2). Closing the window while a timer runs follows `preferences.timer.closeToTray` (`null` ⇒ ask once). Quitting persists timer state for recovery. No auto-start.
+- Native menu with File/Edit/View/Go/Study/Window/Help and discoverable shortcuts (Phase 9).
+
+## 10. File storage
+
+- Imported files are copied into `<app-data>/files/` and referenced by **relative** `managed_path` (portable backups).
+- `platform::files::resolve_managed` rejects absolute paths and any non-`Normal` component (`..`, root, prefix) — unit-tested.
+- Files are removed only after the DB transaction that dereferences them commits.
+- App data dir comes from Tauri (`app_data_dir()`), never hardcoded.

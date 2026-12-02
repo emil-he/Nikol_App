@@ -1,0 +1,359 @@
+/* StudySpace tokens — "Quiet Paper" v1.0. Source: docs/DESIGN_SYSTEM.md §2.7.
+   Keep the explicit-dark block and the prefers-color-scheme block identical (tested). */
+
+:root {
+  color-scheme: light;
+
+  /* ---- Typography ---- */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-serif: "New York", ui-serif, "Iowan Old Style", Charter, Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Cascadia Code", Consolas, Menlo, monospace;
+
+  /* ---- Backgrounds ---- */
+  --bg-window: #F6F5F1;
+  --bg-sidebar: #EEECE6;
+  --bg-surface: #FFFFFF;
+  --bg-raised: #FFFFFF;
+  --bg-inset: #F0EEE8;
+  --bg-hover: rgba(29, 28, 26, 0.05);
+  --bg-active: rgba(29, 28, 26, 0.08);
+  --bg-selected: #E4E2DC;
+  --bg-overlay: rgba(20, 19, 17, 0.32);
+
+  /* ---- Text ---- */
+  --text-primary: #1D1C1A;
+  --text-secondary: #5A564F;
+  --text-tertiary: #6F6A62;
+  --text-disabled: #A8A39A;
+  --text-inverse: #FFFFFF;
+
+  /* ---- Borders ---- */
+  --border-subtle: #ECE9E3;
+  --border-default: #DEDAD2;
+  --border-strong: #8C867B;
+
+  /* ---- Accent ---- */
+  --accent: #2C5BC9;
+  --accent-hover: #244DB0;
+  --accent-active: #1F4398;
+  --accent-fg: #FFFFFF;
+  --accent-text: #2A57C4;
+  --accent-soft: #EAF0FC;
+  --accent-soft-border: #C6D5F4;
+  --focus: #2C5BC9;
+  --focus-halo: rgba(44, 91, 201, 0.35);
+
+  /* ---- Mastery status ---- */
+  --status-not-tested-fg: #5A564F;  --status-not-tested-bg: #F0EEE8;  --status-not-tested-border: #CFCAC0;  --status-not-tested-solid: #A8A39A;
+  --status-relearn-fg: #A8261C;     --status-relearn-bg: #FCEFED;     --status-relearn-border: #F0C2BC;     --status-relearn-solid: #C8372D;
+  --status-redo-fg: #7E5300;        --status-redo-bg: #FBF3DE;        --status-redo-border: #E8D29A;        --status-redo-solid: #B07D00;
+  --status-revisit-fg: #2B6A3D;     --status-revisit-bg: #ECF5EE;     --status-revisit-border: #BAD9C2;     --status-revisit-solid: #45915E;
+  --status-mastered-fg: #FFFFFF;    --status-mastered-bg: #2E7646;    --status-mastered-border: #2E7646;    --status-mastered-solid: #2E7646;
+
+  /* ---- Semantic ---- */
+  --danger-fg: #A8261C;   --danger-bg: #FCEFED;   --danger-border: #F0C2BC;   --danger-solid: #B42318;
+  --warning-fg: #7E5300;  --warning-bg: #FBF3DE;  --warning-border: #E8D29A;  --warning-solid: #B07D00;
+  --success-fg: #2B6A3D;  --success-bg: #ECF5EE;  --success-border: #BAD9C2;  --success-solid: #2E7646;
+  --info-fg: #24529E;     --info-bg: #EDF2FB;     --info-border: #C3D4F0;     --info-solid: #2C5BC9;
+
+  /* ---- Meters (course card / analytics) ---- */
+  --meter-track: #E7E4DD;
+  --meter-reading: #6F6A62;
+  --meter-coverage: #2C5BC9;
+  --meter-mastery: #2E7646;
+
+  /* ---- Planner ---- */
+  --block-busy-bg: #ECEAE4;
+  --block-busy-stripe: rgba(29, 28, 26, 0.07);
+  --planner-now: #C8372D;            /* current-time line; always paired with a "Now" label */
+  --planner-gridline: #ECE9E3;
+  --planner-offhours: #F2F0EB;
+
+  /* ---- Course colors ---- */
+  --course-ink: #4558C8;
+  --course-sky: #1D72AD;
+  --course-lagoon: #0F7480;
+  --course-pine: #2D6E52;
+  --course-moss: #5A7024;
+  --course-ochre: #956200;
+  --course-clay: #B04A2A;
+  --course-rose: #B33A64;
+  --course-plum: #7A4A9C;
+  --course-slate: #4E6175;
+  --course-ink-rgb: 69 88 200;
+  --course-sky-rgb: 29 114 173;
+  --course-lagoon-rgb: 15 116 128;
+  --course-pine-rgb: 45 110 82;
+  --course-moss-rgb: 90 112 36;
+  --course-ochre-rgb: 149 98 0;
+  --course-clay-rgb: 176 74 42;
+  --course-rose-rgb: 179 58 100;
+  --course-plum-rgb: 122 74 156;
+  --course-slate-rgb: 78 97 117;
+  --course-tint-amount: 0.10;
+
+  /* ---- Radii ---- */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 999px;
+
+  /* ---- Elevation ---- */
+  --shadow-0: none;
+  --shadow-1: 0 1px 2px rgba(31, 27, 20, 0.06), 0 1px 1px rgba(31, 27, 20, 0.04);
+  --shadow-2: 0 2px 4px rgba(31, 27, 20, 0.05), 0 8px 20px -4px rgba(31, 27, 20, 0.10);
+  --shadow-3: 0 2px 6px rgba(31, 27, 20, 0.06), 0 12px 32px -8px rgba(31, 27, 20, 0.20);
+  --shadow-4: 0 4px 12px rgba(31, 27, 20, 0.08), 0 24px 64px -12px rgba(31, 27, 20, 0.28);
+
+  /* ---- Motion ---- */
+  --dur-instant: 80ms;
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --dur-slow: 280ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+
+  /* ---- Layout ---- */
+  --sidebar-width: 232px;
+  --sidebar-min: 200px;
+  --sidebar-max: 320px;
+  --toolbar-height: 52px;
+  --traffic-light-inset: 78px;       /* horizontal space reserved for macOS window controls */
+  --content-max-reading: 720px;
+  --content-max-form: 640px;
+  --content-max-wide: 1200px;
+  --page-gutter: 32px;
+}
+
+/* Explicit dark theme */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-window: #171716;
+  --bg-sidebar: #1E1E1C;
+  --bg-surface: #1F1F1D;
+  --bg-raised: #292927;
+  --bg-inset: #131312;
+  --bg-hover: rgba(237, 235, 230, 0.06);
+  --bg-active: rgba(237, 235, 230, 0.10);
+  --bg-selected: #2C2C2A;
+  --bg-overlay: rgba(0, 0, 0, 0.55);
+
+  --text-primary: #EDEBE6;
+  --text-secondary: #B3AEA5;
+  --text-tertiary: #9A958B;
+  --text-disabled: #5E5A54;
+  --text-inverse: #171716;
+
+  --border-subtle: #262624;
+  --border-default: #33332F;
+  --border-strong: #7A766D;
+
+  --accent: #3A64D0;
+  --accent-hover: #3359C4;
+  --accent-active: #2C4FB0;
+  --accent-fg: #FFFFFF;
+  --accent-text: #8FB0F7;
+  --accent-soft: #1E2638;
+  --accent-soft-border: #2F4370;
+  --focus: #7FA3F5;
+  --focus-halo: rgba(127, 163, 245, 0.45);
+
+  --status-not-tested-fg: #B3AEA5;  --status-not-tested-bg: #262624;  --status-not-tested-border: #4A4844;  --status-not-tested-solid: #6B675F;
+  --status-relearn-fg: #FF9E94;     --status-relearn-bg: #3A1F1C;     --status-relearn-border: #6E302A;     --status-relearn-solid: #F07A6E;
+  --status-redo-fg: #F0C46A;        --status-redo-bg: #33290F;        --status-redo-border: #6A5428;        --status-redo-solid: #E2B24A;
+  --status-revisit-fg: #8DD3A0;     --status-revisit-bg: #1A2E21;     --status-revisit-border: #2F5A3B;     --status-revisit-solid: #4FA56D;
+  --status-mastered-fg: #0E1D13;    --status-mastered-bg: #6CC488;    --status-mastered-border: #6CC488;    --status-mastered-solid: #6CC488;
+
+  --danger-fg: #FF9E94;   --danger-bg: #3A1F1C;   --danger-border: #6E302A;   --danger-solid: #C0392B;
+  --warning-fg: #F0C46A;  --warning-bg: #33290F;  --warning-border: #6A5428;  --warning-solid: #E2B24A;
+  --success-fg: #8DD3A0;  --success-bg: #1A2E21;  --success-border: #2F5A3B;  --success-solid: #6CC488;
+  --info-fg: #9DBBF6;     --info-bg: #1C2639;     --info-border: #30466F;     --info-solid: #7FA3F5;
+
+  --meter-track: #33332F;
+  --meter-reading: #9A958B;
+  --meter-coverage: #7FA3F5;
+  --meter-mastery: #6CC488;
+
+  --block-busy-bg: #252523;
+  --block-busy-stripe: rgba(237, 235, 230, 0.05);
+  --planner-now: #F07A6E;
+  --planner-gridline: #262624;
+  --planner-offhours: #1A1A19;
+
+  --course-ink: #97A3F0;
+  --course-sky: #6CB5E8;
+  --course-lagoon: #4FC0C9;
+  --course-pine: #6FC39E;
+  --course-moss: #A9C46A;
+  --course-ochre: #DDAA45;
+  --course-clay: #EE8F6E;
+  --course-rose: #EE8BAF;
+  --course-plum: #BC9BDD;
+  --course-slate: #9DB0C4;
+  --course-ink-rgb: 151 163 240;
+  --course-sky-rgb: 108 181 232;
+  --course-lagoon-rgb: 79 192 201;
+  --course-pine-rgb: 111 195 158;
+  --course-moss-rgb: 169 196 106;
+  --course-ochre-rgb: 221 170 69;
+  --course-clay-rgb: 238 143 110;
+  --course-rose-rgb: 238 139 175;
+  --course-plum-rgb: 188 155 221;
+  --course-slate-rgb: 157 176 196;
+  --course-tint-amount: 0.16;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.40);
+  --shadow-2: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 20px -4px rgba(0, 0, 0, 0.50);
+  --shadow-3: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px -8px rgba(0, 0, 0, 0.60);
+  --shadow-4: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 64px -12px rgba(0, 0, 0, 0.70);
+}
+
+/* System fallback when no explicit theme attribute is set (keep identical to the block above) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) {
+    color-scheme: dark;
+
+    --bg-window: #171716;
+    --bg-sidebar: #1E1E1C;
+    --bg-surface: #1F1F1D;
+    --bg-raised: #292927;
+    --bg-inset: #131312;
+    --bg-hover: rgba(237, 235, 230, 0.06);
+    --bg-active: rgba(237, 235, 230, 0.10);
+    --bg-selected: #2C2C2A;
+    --bg-overlay: rgba(0, 0, 0, 0.55);
+
+    --text-primary: #EDEBE6;
+    --text-secondary: #B3AEA5;
+    --text-tertiary: #9A958B;
+    --text-disabled: #5E5A54;
+    --text-inverse: #171716;
+
+    --border-subtle: #262624;
+    --border-default: #33332F;
+    --border-strong: #7A766D;
+
+    --accent: #3A64D0;
+    --accent-hover: #3359C4;
+    --accent-active: #2C4FB0;
+    --accent-fg: #FFFFFF;
+    --accent-text: #8FB0F7;
+    --accent-soft: #1E2638;
+    --accent-soft-border: #2F4370;
+    --focus: #7FA3F5;
+    --focus-halo: rgba(127, 163, 245, 0.45);
+  --focus-halo: rgba(127, 163, 245, 0.45);
+
+    --status-not-tested-fg: #B3AEA5;  --status-not-tested-bg: #262624;  --status-not-tested-border: #4A4844;  --status-not-tested-solid: #6B675F;
+    --status-relearn-fg: #FF9E94;     --status-relearn-bg: #3A1F1C;     --status-relearn-border: #6E302A;     --status-relearn-solid: #F07A6E;
+    --status-redo-fg: #F0C46A;        --status-redo-bg: #33290F;        --status-redo-border: #6A5428;        --status-redo-solid: #E2B24A;
+    --status-revisit-fg: #8DD3A0;     --status-revisit-bg: #1A2E21;     --status-revisit-border: #2F5A3B;     --status-revisit-solid: #4FA56D;
+    --status-mastered-fg: #0E1D13;    --status-mastered-bg: #6CC488;    --status-mastered-border: #6CC488;    --status-mastered-solid: #6CC488;
+
+    --danger-fg: #FF9E94;   --danger-bg: #3A1F1C;   --danger-border: #6E302A;   --danger-solid: #C0392B;
+    --warning-fg: #F0C46A;  --warning-bg: #33290F;  --warning-border: #6A5428;  --warning-solid: #E2B24A;
+    --success-fg: #8DD3A0;  --success-bg: #1A2E21;  --success-border: #2F5A3B;  --success-solid: #6CC488;
+    --info-fg: #9DBBF6;     --info-bg: #1C2639;     --info-border: #30466F;     --info-solid: #7FA3F5;
+
+    --meter-track: #33332F;
+    --meter-reading: #9A958B;
+    --meter-coverage: #7FA3F5;
+    --meter-mastery: #6CC488;
+
+    --block-busy-bg: #252523;
+    --block-busy-stripe: rgba(237, 235, 230, 0.05);
+    --planner-now: #F07A6E;
+    --planner-gridline: #262624;
+    --planner-offhours: #1A1A19;
+
+    --course-ink: #97A3F0;
+    --course-sky: #6CB5E8;
+    --course-lagoon: #4FC0C9;
+    --course-pine: #6FC39E;
+    --course-moss: #A9C46A;
+    --course-ochre: #DDAA45;
+    --course-clay: #EE8F6E;
+    --course-rose: #EE8BAF;
+    --course-plum: #BC9BDD;
+    --course-slate: #9DB0C4;
+    --course-ink-rgb: 151 163 240;
+    --course-sky-rgb: 108 181 232;
+    --course-lagoon-rgb: 79 192 201;
+    --course-pine-rgb: 111 195 158;
+    --course-moss-rgb: 169 196 106;
+    --course-ochre-rgb: 221 170 69;
+    --course-clay-rgb: 238 143 110;
+    --course-rose-rgb: 238 139 175;
+    --course-plum-rgb: 188 155 221;
+    --course-slate-rgb: 157 176 196;
+    --course-tint-amount: 0.16;
+
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.40);
+    --shadow-2: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 20px -4px rgba(0, 0, 0, 0.50);
+    --shadow-3: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px -8px rgba(0, 0, 0, 0.60);
+    --shadow-4: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 64px -12px rgba(0, 0, 0, 0.70);
+  }
+}
+
+/* ---- Course scoping helper: set data-course="<key>" on any container ----
+   Tints use alpha over the surface instead of color-mix() so they work on the
+   macOS 12 WebKit baseline (ADR-0004). Visually identical on --bg-surface. */
+[data-course="ink"]    { --course: var(--course-ink); --course-rgb: var(--course-ink-rgb); }
+[data-course="sky"]    { --course: var(--course-sky); --course-rgb: var(--course-sky-rgb); }
+[data-course="lagoon"] { --course: var(--course-lagoon); --course-rgb: var(--course-lagoon-rgb); }
+[data-course="pine"]   { --course: var(--course-pine); --course-rgb: var(--course-pine-rgb); }
+[data-course="moss"]   { --course: var(--course-moss); --course-rgb: var(--course-moss-rgb); }
+[data-course="ochre"]  { --course: var(--course-ochre); --course-rgb: var(--course-ochre-rgb); }
+[data-course="clay"]   { --course: var(--course-clay); --course-rgb: var(--course-clay-rgb); }
+[data-course="rose"]   { --course: var(--course-rose); --course-rgb: var(--course-rose-rgb); }
+[data-course="plum"]   { --course: var(--course-plum); --course-rgb: var(--course-plum-rgb); }
+[data-course="slate"], [data-archived="true"] { --course: var(--course-slate); --course-rgb: var(--course-slate-rgb); }
+[data-course] {
+  --course-tint: rgb(var(--course-rgb) / var(--course-tint-amount));
+  --course-tint-border: rgb(var(--course-rgb) / 0.28);
+}
+
+/* ---- Platform, density and motion switches ---- */
+:root[data-platform="windows"] { --traffic-light-inset: 0px; }
+:root[data-density="compact"] { --page-gutter: 24px; }
+:root[data-text-size="15"] { font-size: 15px; }
+:root[data-text-size="18"] { font-size: 18px; }
+:root[data-reduced-motion="true"] *, :root[data-reduced-motion="true"] *::before, :root[data-reduced-motion="true"] *::after {
+  animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important;
+}
+
+/* ---- Global base ---- */
+html { font-size: 16px; }                     /* Settings > Text size scales this: 15px / 16px / 18px */
+body {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;                         /* 14px body */
+  line-height: 1.5714;                         /* 22px */
+  color: var(--text-primary);
+  background: var(--bg-window);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "kern" 1;
+}
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tnum, time, [data-numeric] { font-variant-numeric: tabular-nums; }
+button, [role="tab"], [role="menuitem"] { cursor: default; }
+.chrome { -webkit-user-select: none; user-select: none; }   /* sidebar, toolbar, tabs */
+::selection { background: var(--accent-soft); color: var(--text-primary); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (prefers-contrast: more) {
+  :root { --border-default: var(--border-strong); --border-subtle: var(--border-default); }
+}

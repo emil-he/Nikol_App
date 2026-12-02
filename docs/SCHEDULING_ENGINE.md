@@ -1,0 +1,174 @@
+# StudySpace — Scheduling Engine
+
+**Status:** design (Phase 3). Implemented so far: availability rules/exceptions (`services/availability.rs`), time-zone primitives (`domain/time.rs`), planning revision counter (`services/planning_revision.rs`), schema (`plan_version`, `schedule_block`, `study_task`, `task_dependency`).
+
+The engine is a **deterministic greedy scheduler** (spec §10.3). The AI may *propose tasks*; it never produces timestamps. All weights below are **tunable defaults, not validated educational predictions**, and estimated workload is inherently uncertain — the UI says so.
+
+## 1. Module layout
+
+| Piece | Module | Pure? |
+|---|---|---|
+| Interval algebra | `domain/intervals.rs` | yes |
+| Availability expansion | `domain/availability.rs` (uses `domain/time.rs`) | yes |
+| Priority + ordering + allocation + validation | `domain/scheduler.rs` | yes |
+| Load inputs, persist plans, diff, apply/undo | `services/planner.rs` | no (DB) |
+
+`domain::scheduler::plan(input: &PlanInput) -> PlanResult` is a pure function: identical input ⇒ byte-identical output (T-determinism). No `HashMap` iteration order, no randomness, no wall clock (time comes from `input.now`). Collections are `Vec`s sorted by explicit keys or `BTreeMap`s.
+
+## 2. Inputs (`PlanInput`)
+
+| Field | Source |
+|---|---|
+| `now` (UTC ms), `tz` | clock, `settings.timezone` |
+| `horizon_end` | `now + horizon_days` (default 28) |
+| `prefs` | `SchedulePrefs`: `max_study_minutes_per_day` (360), `min_block_minutes` (30), `max_block_minutes` (120), `break_minutes` (10), `preferred_start/end_minute` (optional), `date_only_cutoff_minute` |
+| `rules`, `exceptions` | `availability_rule`, `availability_exception` |
+| `calendar_busy` | `calendar_event` normalized to busy intervals (see §3.4); app-owned calendar excluded |
+| `blocks` | live `schedule_block`s with state and `locked` |
+| `tasks` | eligible `study_task`s (status ∈ backlog, ready, scheduled, partial, in_progress; `remaining_s > 0`; course not archived) + synthetic final-review tasks (§5.3) |
+| `dependencies` | `task_dependency` |
+| `assessments` | weights, `due_at`, `final_review_minutes`, scope |
+| `mastery` | topic statuses for K |
+| `revision` | revision items linked to tasks for R |
+
+`input_hash` = SHA-256 of the canonical JSON of `PlanInput` (sorted keys and arrays) — stored on `plan_version`.
+
+## 3. Time model
+
+### 3.1 Intervals
+All intervals are half-open `[start, end)` in UTC ms. Operations: `normalize` (sort + merge touching/overlapping), `union`, `intersect`, `subtract`, `clip(range)`, `total_len`. Subtracting a union computed once avoids double-subtracting overlaps.
+
+### 3.2 Expanding local rules
+For each local date `d` from `local_date(now) − 1` to `local_date(horizon_end) + 1`:
+- A rule applies if bit `weekday_index(d)` is set in `weekdays` and `d` is within `[valid_from, valid_until]`.
+- `start = local_to_utc_ms(d, start_minute, tz_rule)`; if `end_minute > start_minute`: `end = local_to_utc_ms(d, end_minute)`; else (crosses midnight) `end = local_to_utc_ms(d+1, end_minute)`. `end_minute = 1440` ⇒ start of `d+1`.
+- DST: nonexistent local times move to the first valid instant after the gap; ambiguous times use the earlier occurrence (`domain/time.rs`, tested). A DST day therefore has 23 or 25 hours of wall time; capacity uses real elapsed ms.
+- Exceptions on `d`: `day_off` removes all study windows that day; `busy` adds a busy interval; `available` adds a study window.
+
+### 3.3 Free study time
+
+```
+windows   = ∪ study_window intervals ∩ [max(now, horizon_start), horizon_end)
+protected = ∪ (sleep, commute, work, class, gym, break, other_busy rules)
+          ∪ busy exceptions ∪ calendar_busy ∪ frozen blocks
+free      = windows − protected
+```
+
+**Frozen blocks** (never moved or modified by the engine): `completed`, `in_progress`, `skipped`, `missed`, `locked`, any block with `start_at < now`, and `origin = manual` blocks. Historical rows are never rewritten.
+
+### 3.4 Calendar busy normalization
+Timed events block if `status = confirmed` (or `tentative` and the calendar's `tentative_busy`), `transparency = opaque`, and `self_response ≠ declined`. Cancelled events and cancelled recurrence instances don't block. All-day events block the local days `[start_date, end_date)` only when the calendar's `all_day_busy` is on (default off).
+
+### 3.5 Daily cap
+For local day `d`: `cap(d) = max_study_minutes_per_day·60 − Σ duration of frozen study blocks on d` (split at local midnight). Allocation never exceeds `cap(d)`.
+
+## 4. Capacity analysis (feasibility, before allocation)
+
+**Usable fragments:** free intervals per local day, each truncated so the day's total ≤ `cap(d)`, keeping only fragments ≥ the global `min_block`. Capacity `C(t) = Σ usable fragment length within [now, t)`.
+
+**Effective deadlines:** `dl(task) = min(task.deadline_at, linked assessment/assignment due_at)`; tasks without deadline use `+∞` (scheduled after deadline-bound work, within horizon). Propagate backwards in reverse topological order: `dl(p) = min(dl(p), dl(t) − remaining(t))` for each prerequisite `p` of `t`.
+
+**Prefix check:** sort distinct finite deadlines `d1 ≤ d2 ≤ …`. For each `dk`:
+```
+required(dk) = Σ remaining(t) for dl(t) ≤ dk   (+ final-review reservations due ≤ dk)
+shortfall(dk) = max(0, required(dk) − C(dk))
+```
+Every positive shortfall is reported with the affected deadline(s) — even when total capacity over the horizon is sufficient (spec §10.5 early-deadline case). This is a **capacity bound**: if `shortfall > 0`, no schedule can fit; if `0`, a placement may still fail because of block-size/prerequisite/release constraints (reported separately as *heuristic placement failure*, §7).
+
+## 5. Priority
+
+### 5.1 Components (each in [0, 1])
+
+| Symbol | Meaning | Formula | Unknown input ⇒ |
+|---|---|---|---|
+| U | Urgency | `clamp01(remaining_t / max(C(dl_t), 60 s))` (= 1 − slack ratio); `dl = ∞` ⇒ 0 | 0 (no deadline) |
+| W | Grade importance | linked assessment/assignment `weight / 100` | 0.5 |
+| K | Knowledge deficit | mean over linked topics (task topic, else chapter's confirmed in-scope topics, else assessment scope) of: relearn 1.0, redo 0.75, not_tested 0.6, mastered_revisit 0.35, mastered 0.1 | 0.5 |
+| L | Workload pressure | `remaining_t / max(remaining over eligible tasks)` | — |
+| R | Revision overdue | revision-linked task: `min(1, max(0, now − due_at) / 72 h)`; otherwise 0 | 0 |
+| S | Manual importance | `study_task.importance` | 0.5 |
+
+```
+score = 0.30·U + 0.20·W + 0.20·K + 0.15·L + 0.10·R + 0.05·S
+```
+Manual urgency affects only S/soft ordering — never hard constraints.
+
+### 5.2 Ordering key (total, deterministic)
+`(dl asc, slack asc, score desc, same_course_as_previous_block desc, task.id asc)` where `slack_t = C(dl_t) − remaining_t`. Comparisons on floats use fixed-point (score × 10⁶ rounded to i64).
+
+### 5.3 Final-review reservation
+For each upcoming assessment with `final_review_minutes > 0`, add a synthetic task `Final review — <assessment>` with `remaining = final_review_minutes·60`, `earliest_start = due_at − 72 h`, `dl = due_at`, splittable, K/W from the assessment. If it cannot be placed it is reported like any other unscheduled work ("final review buffer doesn't fit").
+
+## 6. Allocation (slot-major EDF)
+
+Earliest-deadline-first over chronological slots is optimal for preemptive single-resource scheduling with release times; we add block-size and daily-cap constraints on top, so the result is a heuristic.
+
+```
+for day d in horizon (chronological):
+    fragments(d) = usable free fragments; ordered: inside preferred hours first (time order), then the rest (time order)
+    for fragment f in fragments(d):
+        cursor = f.start
+        while cursor < f.end and cap_left(d) ≥ min_block:
+            candidates = tasks with remaining > 0, earliest_start ≤ cursor,
+                         all prerequisites fully allocated with last block end ≤ cursor
+            pick first candidate by ordering key (§5.2) that fits:
+                len = min(remaining, max_block, f.end − cursor, cap_left(d))
+                fits if len ≥ max(task.min_block_s or global min_block, …)
+                        OR len == remaining (finishing a small remainder)
+                non-splittable task fits only if len == remaining
+                block end must be ≤ dl(task)
+            if none fits: break
+            place [cursor, cursor+len); remaining −= len; cap_left(d) −= len
+            cursor += len + break_minutes·60      // break buffer between consecutive blocks
+```
+
+**Stability:** existing future, unlocked scheduler blocks from the current plan are kept if still valid (task eligible, slot still free, deadline and prerequisites satisfied) and their minutes are deducted before allocating the rest. If the stable run leaves deadline-bound work unscheduled, the engine reruns without preservation and keeps whichever result has **fewer unscheduled deadline-bound minutes** (tie ⇒ stable result). Same-course adjacency is a tie-breaker only (§5.2).
+
+Nothing is ever placed in the past, outside study windows, over protected/busy time, after its deadline, before its prerequisites or beyond the horizon. Sleep is never reduced to fit work.
+
+## 7. Validation and diagnostics
+
+`validate(plan, input)` (run on every result, and on apply) checks: no overlaps among new blocks, frozen blocks and busy time; each block ⊂ study windows; `start ≥ now`; `end ≤ dl(task)`; prerequisite blocks end before dependents start; daily caps; min/max block sizes. A violation is a bug ⇒ result rejected, never persisted.
+
+`PlanResult.diagnostics`:
+
+| Field | Meaning |
+|---|---|
+| `shortfalls[]` | `{deadline_at, label, required_s, capacity_s, shortfall_s, task_ids}` from §4 (capacity bound) |
+| `unscheduled[]` | `{task_id, minutes, reason}` — `no_capacity_before_deadline`, `prerequisite_unscheduled`, `not_released_in_horizon`, `no_slot_for_unsplittable`, `fragments_below_min_block`, `beyond_horizon` |
+| `heuristic_gap_s` | `Σ unscheduled deadline-bound − Σ shortfalls` when positive: "capacity exists but greedy placement failed" — explicitly **not** proof of infeasibility |
+| `conflicts[]` | locked/manual blocks overlapping busy time (e.g. new meeting) — surfaced, never moved |
+| `assumptions[]` | e.g. neutral defaults used for unknown weights/mastery; estimates are uncertain |
+| `capacity_by_day[]` | free vs allocated vs cap |
+
+If capacity is insufficient the UI suggests user-approved scope reduction or priority changes — never forced sleep reduction.
+
+## 8. Plan lifecycle
+
+| Operation | Behaviour |
+|---|---|
+| **Preview** | `services::planner::preview(trigger)` loads inputs, runs `plan`, computes the diff vs the live future plan, stores `plan_version(status = preview, input_revision = planning_revision, input_hash, proposal_json, diff_json, diagnostics_json)` |
+| **Diff** | Per task: `added`, `removed`, `moved` (old → new times), `unchanged`; plus preserved minutes, unresolved conflicts and shortfall; each with a reason |
+| **Apply** | In one transaction: if `planning_revision ≠ preview.input_revision` ⇒ `stale_revision` (recompute). If the preview is already `applied` ⇒ return the same result (idempotent). Else: snapshot future unlocked scheduler blocks into `prior_blocks_json`, mark them `superseded`, insert proposed blocks, mark preview `applied`, parent `superseded`, set task statuses to `scheduled` where applicable. Completed sessions and history untouched. |
+| **Discard** | `status = discarded` |
+| **Undo** | Restores `prior_blocks_json` for the **future** part only after re-validating against current constraints; blocks that would now overlap are not restored and are reported — never silently restored into a conflict. Status `undone`. |
+| **Missed blocks** | On preview, `planned` blocks with `end_at < now` become `missed`; their task keeps its remaining work (timer time can *propose* progress but never marks completion). |
+| **End-of-day review** | Unfinished tasks are carried forward only after user confirmation. |
+
+## 9. Replanning triggers
+
+Any transaction that changes planning inputs calls `planning_revision::bump(reason)`: task create/edit/complete, estimates, dependencies, deadlines/assessments/assignments, availability rules/exceptions, preference changes, course archive/restore/delete, calendar sync with a **meaningful** busy-time change, revision workload/mastery changes, missed sessions. The renderer polls/listens for the revision, **debounces 2 s**, then shows "Plan out of date — Review changes" with the preview. Default is manual approval; with `autoReplan` on, only future unlocked internal blocks are applied automatically, still recorded as a plan version.
+
+## 10. Worked examples (acceptance, spec §10.5 / T16–T20)
+
+| # | Setup | Expected |
+|---|---|---|
+| E1 | Exam in 3 days; usable capacity before it = 24 h; tasks for that exam total 32 h | `shortfall = 8 h` reported against the exam (T16); 24 h allocated; 8 h listed as unscheduled `no_capacity_before_deadline` |
+| E2 | Deadline A in 2 days needs 15 h, capacity before A = 10 h; deadline B in 14 days, total capacity 40 h, total work 30 h | Prefix check flags **5 h shortfall at A** although total capacity suffices (T17) |
+| E3 | Study block 17:00–18:30 (unlocked) and a new Google meeting 17:00–18:30 | Block's slot becomes busy ⇒ block not preserved; task reallocated to the next valid slot before its deadline, shown as `moved`; if none, `unscheduled` with reason |
+| E4 | Same as E3 but the block is **locked** | Block untouched; `conflicts[]` entry; UI shows conflict hatch; nothing moved silently (T18) |
+| E5 | A session/block completed 11:30–13:00 today; replan at 14:00 | Completed block frozen, not in diff; no history rewritten |
+| E6 | Task A requires B, B requires A | Validation error (cycle) before planning; no plan persisted (T19) |
+| E7 | Apply preview computed at revision 41 when revision is now 42; apply the same preview twice | First ⇒ `stale_revision`; re-preview, apply twice ⇒ second returns the same applied result (T20) |
+| E8 | Run `plan` twice on identical input | Identical blocks, diagnostics and `input_hash` |
+| E9 | Study window 08:00–12:00 on the DST spring-forward day in Europe/Amsterdam | Capacity counts real elapsed time; no block starts at a nonexistent local time |

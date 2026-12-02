@@ -1,0 +1,261 @@
+@import "tailwindcss";
+@import "./tokens.css";
+@import "katex/dist/katex.min.css";
+
+/* Use the data-theme attribute (set from Settings) instead of Tailwind's media dark variant. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * Map design tokens to Tailwind utilities. The default Tailwind palette is
+ * removed (`--color-*: initial`) so only design-system colors can be used
+ * (DESIGN_SYSTEM.md §10 checklist item 1).
+ */
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #ffffff;
+
+  --color-window: var(--bg-window);
+  --color-sidebar: var(--bg-sidebar);
+  --color-surface: var(--bg-surface);
+  --color-raised: var(--bg-raised);
+  --color-inset: var(--bg-inset);
+  --color-hover: var(--bg-hover);
+  --color-pressed: var(--bg-active);
+  --color-selected: var(--bg-selected);
+  --color-overlay: var(--bg-overlay);
+
+  --color-fg: var(--text-primary);
+  --color-fg-primary: var(--text-primary);
+  --color-fg-secondary: var(--text-secondary);
+  --color-fg-tertiary: var(--text-tertiary);
+  --color-fg-disabled: var(--text-disabled);
+  --color-fg-inverse: var(--text-inverse);
+
+  --color-line-subtle: var(--border-subtle);
+  --color-line: var(--border-default);
+  --color-line-strong: var(--border-strong);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-active: var(--accent-active);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-border: var(--accent-soft-border);
+  --color-focus: var(--focus);
+
+  --color-status-not-tested-fg: var(--status-not-tested-fg);
+  --color-status-not-tested-bg: var(--status-not-tested-bg);
+  --color-status-not-tested-border: var(--status-not-tested-border);
+  --color-status-not-tested-solid: var(--status-not-tested-solid);
+  --color-status-relearn-fg: var(--status-relearn-fg);
+  --color-status-relearn-bg: var(--status-relearn-bg);
+  --color-status-relearn-border: var(--status-relearn-border);
+  --color-status-relearn-solid: var(--status-relearn-solid);
+  --color-status-redo-fg: var(--status-redo-fg);
+  --color-status-redo-bg: var(--status-redo-bg);
+  --color-status-redo-border: var(--status-redo-border);
+  --color-status-redo-solid: var(--status-redo-solid);
+  --color-status-revisit-fg: var(--status-revisit-fg);
+  --color-status-revisit-bg: var(--status-revisit-bg);
+  --color-status-revisit-border: var(--status-revisit-border);
+  --color-status-revisit-solid: var(--status-revisit-solid);
+  --color-status-mastered-fg: var(--status-mastered-fg);
+  --color-status-mastered-bg: var(--status-mastered-bg);
+  --color-status-mastered-border: var(--status-mastered-border);
+  --color-status-mastered-solid: var(--status-mastered-solid);
+
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-border: var(--danger-border);
+  --color-danger-solid: var(--danger-solid);
+  --color-warning-fg: var(--warning-fg);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-border: var(--warning-border);
+  --color-warning-solid: var(--warning-solid);
+  --color-success-fg: var(--success-fg);
+  --color-success-bg: var(--success-bg);
+  --color-success-border: var(--success-border);
+  --color-success-solid: var(--success-solid);
+  --color-info-fg: var(--info-fg);
+  --color-info-bg: var(--info-bg);
+  --color-info-border: var(--info-border);
+  --color-info-solid: var(--info-solid);
+
+  --color-meter-track: var(--meter-track);
+  --color-meter-reading: var(--meter-reading);
+  --color-meter-coverage: var(--meter-coverage);
+  --color-meter-mastery: var(--meter-mastery);
+
+  --color-course: var(--course);
+  --color-course-tint-border: var(--course-tint-border);
+
+  --color-block-busy: var(--block-busy-bg);
+  --color-planner-now: var(--planner-now);
+  --color-planner-gridline: var(--planner-gridline);
+  --color-planner-offhours: var(--planner-offhours);
+
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --font-serif: var(--font-serif);
+  --font-mono: var(--font-mono);
+
+  --text-display: 2rem;
+  --text-display--line-height: 2.375rem;
+  --text-display--letter-spacing: -0.02em;
+  --text-display--font-weight: 600;
+  --text-title-1: 1.5rem;
+  --text-title-1--line-height: 1.875rem;
+  --text-title-1--letter-spacing: -0.015em;
+  --text-title-1--font-weight: 600;
+  --text-title-2: 1.1875rem;
+  --text-title-2--line-height: 1.625rem;
+  --text-title-2--letter-spacing: -0.01em;
+  --text-title-2--font-weight: 600;
+  --text-title-3: 1rem;
+  --text-title-3--line-height: 1.375rem;
+  --text-title-3--letter-spacing: -0.005em;
+  --text-title-3--font-weight: 600;
+  --text-body-lg: 0.9375rem;
+  --text-body-lg--line-height: 1.5rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.375rem;
+  --text-callout: 0.8125rem;
+  --text-callout--line-height: 1.125rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-caption--letter-spacing: 0.005em;
+  --text-caption--font-weight: 500;
+  --text-micro: 0.6875rem;
+  --text-micro--line-height: 0.875rem;
+  --text-micro--letter-spacing: 0.02em;
+  --text-micro--font-weight: 600;
+  --text-question: 1.25rem;
+  --text-question--line-height: 1.875rem;
+  --text-question--letter-spacing: -0.005em;
+  --text-reading: 1rem;
+  --text-reading--line-height: 1.625rem;
+  --text-stat: 1.75rem;
+  --text-stat--line-height: 2rem;
+  --text-stat--letter-spacing: -0.02em;
+  --text-stat--font-weight: 600;
+  --text-timer: 4.5rem;
+  --text-timer--line-height: 1;
+  --text-timer--letter-spacing: -0.03em;
+  --text-timer--font-weight: 300;
+
+  --radius-xs: var(--radius-xs);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --radius-pill: var(--radius-pill);
+
+  --shadow-1: var(--shadow-1);
+  --shadow-2: var(--shadow-2);
+  --shadow-3: var(--shadow-3);
+  --shadow-4: var(--shadow-4);
+
+  --ease-standard: var(--ease-standard);
+  --ease-enter: var(--ease-enter);
+  --ease-exit: var(--ease-exit);
+
+  --container-reading: 720px;
+  --container-question: 680px;
+  --container-form: 640px;
+  --container-wide: 1200px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+  h1, h2, h3, h4 {
+    font-weight: 600;
+  }
+  input, textarea, select, button {
+    font: inherit;
+    color: inherit;
+  }
+  /* Title text in the toolbar must not swallow window dragging (macOS). */
+  #toolbar-title-slot * { pointer-events: none; }
+  #toolbar-title-slot a, #toolbar-title-slot button { pointer-events: auto; }
+  html { background: var(--bg-window); }
+  /* Rendered rich text (cheat sheets, tutor answers, feedback) */
+  .prose-reading {
+    font-family: var(--font-serif);
+    font-size: 1rem;
+    line-height: 1.625rem;
+    color: var(--text-primary);
+    max-width: 68ch;
+  }
+  .prose-reading p + p { margin-top: 0.75em; }
+  .prose-reading ul { list-style: disc; padding-left: 1.4em; margin: 0.5em 0; }
+  .prose-reading ol { list-style: decimal; padding-left: 1.4em; margin: 0.5em 0; }
+  .prose-reading li + li { margin-top: 0.25em; }
+  .prose-reading strong { font-weight: 600; }
+  .prose-reading h2, .prose-reading h3 { font-family: var(--font-sans); font-size: 1rem; margin: 1em 0 0.4em; }
+  .prose-reading code { font-family: var(--font-mono); font-size: 0.875em; background: var(--bg-inset); padding: 1px 4px; border-radius: var(--radius-xs); }
+  .prose-reading a { color: var(--accent-text); text-decoration: underline; cursor: pointer; }
+  .prose-reading blockquote { border-left: 2px solid var(--border-strong); padding-left: 12px; color: var(--text-secondary); }
+  .prose-reading table { border-collapse: collapse; margin: 0.5em 0; font-family: var(--font-sans); font-size: 0.875rem; }
+  .prose-reading th, .prose-reading td { border: 1px solid var(--border-default); padding: 4px 8px; text-align: left; }
+}
+
+/* Course tint composited over the surface so it is opaque on any background (design review #1, P1-3). */
+@utility bg-course-tint {
+  background: linear-gradient(var(--course-tint), var(--course-tint)) var(--bg-surface);
+}
+
+@layer utilities {
+  .hatch-busy {
+    background-image: repeating-linear-gradient(45deg, var(--block-busy-stripe) 0 1px, transparent 1px 6px);
+  }
+  .hatch-conflict {
+    background-image: repeating-linear-gradient(45deg, var(--danger-border) 0 1px, transparent 1px 6px);
+  }
+  .scroll-fade-x {
+    mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+  }
+  .breathe {
+    animation: breathe 2s ease-in-out infinite;
+  }
+  .pulse-soft {
+    animation: pulse-soft 1.6s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+  }
+  @keyframes pulse-soft {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+  }
+  @keyframes enter-pop {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes enter-dialog {
+    from { opacity: 0; transform: scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+  .animate-pop { animation: enter-pop var(--dur-base) var(--ease-enter); }
+  .animate-dialog { animation: enter-dialog var(--dur-slow) var(--ease-enter); }
+  .animate-fade { animation: breathe 0s; }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-pop, .animate-dialog { animation: none; }
+    .breathe, .pulse-soft { animation: none; }
+  }
+}
+
+/* Thin token-coloured scrollbars (Windows/WebView2 ignores color-scheme for scrollbars;
+   macOS keeps its native overlay scrollbars). */
+:root[data-platform="windows"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+:root[data-platform="windows"] ::-webkit-scrollbar-thumb { background: var(--border-default); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+:root[data-platform="windows"] ::-webkit-scrollbar-thumb:hover { background-color: var(--border-strong); }
+:root[data-platform="windows"] ::-webkit-scrollbar-track { background: transparent; }

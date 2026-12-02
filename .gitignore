@@ -1,0 +1,24 @@
+# Dependencies / build output
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/
+coverage/
+
+# Local secrets and config — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+client_secret*.json
+credentials*.json
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log

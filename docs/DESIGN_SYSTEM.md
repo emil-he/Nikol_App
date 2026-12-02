@@ -1,10 +1,23 @@
 # StudySpace Design System — "Quiet Paper"
 
-**Version:** 1.0 · **Date:** 2026-12-01 · **Owner:** Design direction (review gate for all UI work)
+**Version:** 1.1 · **Date:** 2026-12-02 · **Owner:** Design direction (review gate for all UI work)
 **Applies to:** every React view in `src/`, Tauri window config, tray/menu-bar surfaces.
 **Source of truth for scope:** `PRODUCT_SPEC.md`. This document defines *how it looks and behaves*, never *what it does*. If the two conflict, the spec wins and this file is updated.
 
 The direction in one sentence: **a well-lit reading room** — warm paper neutrals, graphite text, one ink-blue accent, serif type where you read and think, system sans everywhere else, and color reserved for meaning (course identity and mastery status). It should look like a native macOS app that happens to be written in React, not a SaaS dashboard in a window.
+
+### Changelog
+
+**v1.1 (2026-12-02)** folds in the corrections made during design reviews #1–#8 (Phases 0–8) and records what the implementation settled on.
+- **Tokens:** course tints are `rgb(var(--course-rgb) / alpha)` composited over `--bg-surface` through the `bg-course-tint` utility (macOS 12 minimum rules out `color-mix()`); new `--course-<key>-rgb`, `--focus-halo`, `--inspector-w`, `--viewer-w`; `--meter-reading` lightened to `#6F6A62` / `#9A958B` (§2.2, §2.5, §2.7).
+- **Platform:** `trafficLightPosition` corrected to `{ x: 18, y: 19 }` (pending real-Mac check); native menu bar, window `setTheme`, launch background, drag-region and close/quit semantics specified per platform; menu-bar extra shows `H:MM` with template icons (§5.2, §5.3, §6.12).
+- **Layout:** one right-hand pane at a time (inspector *or* source viewer), always inline, never an overlay; toasts offset beside it (§5.1, §6.8, §6.14).
+- **Honesty rules:** dates in the user's zone first; durations never `0 min` for non-zero time, never decimal hours or `1h14m`; feedback statuses name their level ("This question / Topic"); analytics tiles name their time scope; chapter rows show a mastery distribution bar instead of a single worst-status chip (§3.3, §6.11, §6.20, §6.21).
+- **Components:** text-field focus halo; `appearance: none` selects with `ChevronsUpDown`; dashed "New course" card softened; toolbar never holds primary buttons; Examinable/Supporting is a segmented switch; proposed planner blocks are dashed in the course color with a preview strip; inline cheat-sheet preview instead of a popover editor; backup through a native save dialog; new specs for source viewer, tutor thread, materials, cheat sheets, connections, backup, chapter rail and Overview/analytics (§6.4–§6.21).
+- **Icons:** `Unplug` = not connected; `Hourglass` = in progress; `Circle` = not started; `Play` is reserved for the timer; `ClipboardList` = assignment deadline (§7).
+- **Real-Mac checks:** sections whose behaviour is verified on Windows only are marked **[Mac check pending]** — traffic lights, vibrancy, native menus, menu-bar extra, close/quit, WKWebView form controls, text substitutions and gestures. See §10.1.
+
+**v1.0 (2026-12-01)** initial direction.
 
 ---
 
@@ -59,7 +72,9 @@ Naming: `--bg-*` backgrounds, `--text-*` foregrounds, `--border-*` lines, `--acc
 | `--accent-text` | `#2A57C4` | `#8FB0F7` | Links, accent-colored text and icons on any background |
 | `--accent-soft` | `#EAF0FC` | `#1E2638` | Selected chip, coverage highlight, "Proposed" fill |
 | `--accent-soft-border` | `#C6D5F4` | `#2F4370` | Border for accent-soft surfaces |
-| `--focus` | `#2C5BC9` | `#7FA3F5` | Focus ring (2px outline, 2px offset) |
+| `--focus` | `#2C5BC9` | `#7FA3F5` | Focus ring (2px outline, 2px offset) on buttons, cards, tabs, rows |
+| `--focus-halo` | `rgba(44,91,201,.35)` | `rgba(127,163,245,.45)` | Text-field focus: 3px halo, offset 0, together with a `--focus` border (see §6.4) |
+| `--meter-track` / `--meter-reading` | `#E7E4DD` / `#6F6A62` | `#33332F` / `#9A958B` | Reading meter (v1.1: lightened from `--text-secondary`, it outweighed coverage and mastery) |
 
 ### 2.3 Mastery status colors
 
@@ -103,7 +118,7 @@ Users pick a **key**, not a hex. The DB stores the key (`course.color = "lagoon"
 | `plum` | Plum | `#7A4A9C` | `#BC9BDD` | 6.39 / 5.86 / 5.54 | 6.97 / 6.16 / 5.20 |
 | `slate` | Slate | `#4E6175` | `#9DB0C4` | 6.38 / 5.85 / 5.54 | 7.42 / 6.55 / 5.47 |
 
-Tint = course color mixed into surface: **10% in light, 16% in dark** (`color-mix(in srgb, var(--course) 10%, var(--bg-surface))`). Default for a new course: next unused key in table order. Archived courses render their color through `--course-slate` regardless of key, plus an "Archived" chip.
+Tint = course color at **10% alpha in light, 16% in dark, always composited over `--bg-surface`**. Implementation (v1.1, because the macOS 12 minimum rules out `color-mix()`): each key also has an `--course-<key>-rgb` triplet, `[data-course]` sets `--course-tint: rgb(var(--course-rgb) / var(--course-tint-amount))`, and every tinted background uses the `bg-course-tint` utility, which paints the tint *over an opaque surface*: `background: linear-gradient(var(--course-tint), var(--course-tint)) var(--bg-surface)`. Never put the bare translucent tint on another background: over `--bg-window` six of ten course colors drop below 4.5:1 as text (sky 4.16, ochre 4.20, clay 4.36, lagoon 4.39, moss 4.48, rose 4.49) and over `--bg-selected` as low as 3.54. The ratios in the table assume the composited tint. Default for a new course: next unused key in table order. Archived courses render their color through `--course-slate` regardless of key, plus an "Archived" chip.
 
 Rule: course color appears only as (a) the course code text, (b) a 6px dot, (c) a 3px left bar on planner blocks/list rows, (d) the card header tint. Never as a full-saturation fill behind body text, never on buttons.
 
@@ -145,7 +160,8 @@ Computed with the WCAG 2.x relative-luminance formula (sRGB, alpha flattened). A
 | Tertiary on accent-soft (light) | 4.69 |
 | Sidebar selected light `#E4E2DC`: primary / secondary / accent-text | 13.14 / 5.63 / 4.97 |
 | Sidebar selected dark `#2C2C2A`: primary / secondary / accent-text | 11.74 / 6.34 / 6.48 |
-| Meter: reading fill `#5A564F` vs track `#E7E4DD` (light) | 5.75 |
+| Meter: reading fill vs track, light `#6F6A62`/`#E7E4DD` / dark `#9A958B`/`#33332F` | 4.23 / 4.26 |
+| Text-field focus: `--focus` border vs surface (the halo is supplementary, not counted) | 6.09 light / 6.65 dark |
 | External-busy block text light `#5A564F` on `#ECEAE4` / dark `#B3AEA5` on `#252523` | 6.06 / 6.96 |
 
 **Status and semantic chips (fg on own bg; fg on surface)**
@@ -171,7 +187,7 @@ Theme resolution: the app writes `data-theme="light" | "dark"` on `<html>` from 
 
 ```css
 /* ==========================================================================
-   StudySpace tokens — "Quiet Paper"  v1.0
+   StudySpace tokens — "Quiet Paper"  v1.1
    ========================================================================== */
 
 :root {
@@ -215,6 +231,7 @@ Theme resolution: the app writes `data-theme="light" | "dark"` on `<html>` from 
   --accent-soft: #EAF0FC;
   --accent-soft-border: #C6D5F4;
   --focus: #2C5BC9;
+  --focus-halo: rgba(44, 91, 201, 0.35);   /* text-field focus, offset 0 */
 
   /* ---- Mastery status ---- */
   --status-not-tested-fg: #5A564F;  --status-not-tested-bg: #F0EEE8;  --status-not-tested-border: #CFCAC0;  --status-not-tested-solid: #A8A39A;
@@ -231,7 +248,7 @@ Theme resolution: the app writes `data-theme="light" | "dark"` on `<html>` from 
 
   /* ---- Meters (course card / analytics) ---- */
   --meter-track: #E7E4DD;
-  --meter-reading: #5A564F;
+  --meter-reading: #6F6A62;
   --meter-coverage: #2C5BC9;
   --meter-mastery: #2E7646;
 
@@ -253,7 +270,18 @@ Theme resolution: the app writes `data-theme="light" | "dark"` on `<html>` from 
   --course-rose: #B33A64;
   --course-plum: #7A4A9C;
   --course-slate: #4E6175;
-  --course-tint-amount: 10%;
+  /* rgb triplets for alpha tints (macOS 12 WebKit has no color-mix) */
+  --course-ink-rgb: 69 88 200;
+  --course-sky-rgb: 29 114 173;
+  --course-lagoon-rgb: 15 116 128;
+  --course-pine-rgb: 45 110 82;
+  --course-moss-rgb: 90 112 36;
+  --course-ochre-rgb: 149 98 0;
+  --course-clay-rgb: 176 74 42;
+  --course-rose-rgb: 179 58 100;
+  --course-plum-rgb: 122 74 156;
+  --course-slate-rgb: 78 97 117;
+  --course-tint-amount: 0.10;
 
   /* ---- Radii ---- */
   --radius-xs: 4px;
@@ -289,6 +317,8 @@ Theme resolution: the app writes `data-theme="light" | "dark"` on `<html>` from 
   --content-max-form: 640px;
   --content-max-wide: 1200px;
   --page-gutter: 32px;
+  --inspector-w: 0px;                 /* set to 400px on <html> while a Page inspector is mounted */
+  --viewer-w: 520px;                  /* source-viewer pane, user-resizable 420–720px, persisted */
 }
 
 /* Explicit dark theme */
@@ -323,6 +353,7 @@ Theme resolution: the app writes `data-theme="light" | "dark"` on `<html>` from 
   --accent-soft: #1E2638;
   --accent-soft-border: #2F4370;
   --focus: #7FA3F5;
+  --focus-halo: rgba(127, 163, 245, 0.45);
 
   --status-not-tested-fg: #B3AEA5;  --status-not-tested-bg: #262624;  --status-not-tested-border: #4A4844;  --status-not-tested-solid: #6B675F;
   --status-relearn-fg: #FF9E94;     --status-relearn-bg: #3A1F1C;     --status-relearn-border: #6E302A;     --status-relearn-solid: #F07A6E;
@@ -336,7 +367,7 @@ Theme resolution: the app writes `data-theme="light" | "dark"` on `<html>` from 
   --info-fg: #9DBBF6;     --info-bg: #1C2639;     --info-border: #30466F;     --info-solid: #7FA3F5;
 
   --meter-track: #33332F;
-  --meter-reading: #B3AEA5;
+  --meter-reading: #9A958B;
   --meter-coverage: #7FA3F5;
   --meter-mastery: #6CC488;
 
@@ -356,7 +387,17 @@ Theme resolution: the app writes `data-theme="light" | "dark"` on `<html>` from 
   --course-rose: #EE8BAF;
   --course-plum: #BC9BDD;
   --course-slate: #9DB0C4;
-  --course-tint-amount: 16%;
+  --course-ink-rgb: 151 163 240;
+  --course-sky-rgb: 108 181 232;
+  --course-lagoon-rgb: 79 192 201;
+  --course-pine-rgb: 111 195 158;
+  --course-moss-rgb: 169 196 106;
+  --course-ochre-rgb: 221 170 69;
+  --course-clay-rgb: 238 143 110;
+  --course-rose-rgb: 238 139 175;
+  --course-plum-rgb: 188 155 221;
+  --course-slate-rgb: 157 176 196;
+  --course-tint-amount: 0.16;
 
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.40);
   --shadow-2: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 20px -4px rgba(0, 0, 0, 0.50);
@@ -397,6 +438,7 @@ Theme resolution: the app writes `data-theme="light" | "dark"` on `<html>` from 
     --accent-soft: #1E2638;
     --accent-soft-border: #2F4370;
     --focus: #7FA3F5;
+    --focus-halo: rgba(127, 163, 245, 0.45);
 
     --status-not-tested-fg: #B3AEA5;  --status-not-tested-bg: #262624;  --status-not-tested-border: #4A4844;  --status-not-tested-solid: #6B675F;
     --status-relearn-fg: #FF9E94;     --status-relearn-bg: #3A1F1C;     --status-relearn-border: #6E302A;     --status-relearn-solid: #F07A6E;
@@ -410,7 +452,7 @@ Theme resolution: the app writes `data-theme="light" | "dark"` on `<html>` from 
     --info-fg: #9DBBF6;     --info-bg: #1C2639;     --info-border: #30466F;     --info-solid: #7FA3F5;
 
     --meter-track: #33332F;
-    --meter-reading: #B3AEA5;
+    --meter-reading: #9A958B;
     --meter-coverage: #7FA3F5;
     --meter-mastery: #6CC488;
 
@@ -430,7 +472,17 @@ Theme resolution: the app writes `data-theme="light" | "dark"` on `<html>` from 
     --course-rose: #EE8BAF;
     --course-plum: #BC9BDD;
     --course-slate: #9DB0C4;
-    --course-tint-amount: 16%;
+    --course-ink-rgb: 151 163 240;
+    --course-sky-rgb: 108 181 232;
+    --course-lagoon-rgb: 79 192 201;
+    --course-pine-rgb: 111 195 158;
+    --course-moss-rgb: 169 196 106;
+    --course-ochre-rgb: 221 170 69;
+    --course-clay-rgb: 238 143 110;
+    --course-rose-rgb: 238 139 175;
+    --course-plum-rgb: 188 155 221;
+    --course-slate-rgb: 157 176 196;
+    --course-tint-amount: 0.16;
 
     --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.40);
     --shadow-2: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 20px -4px rgba(0, 0, 0, 0.50);
@@ -440,20 +492,26 @@ Theme resolution: the app writes `data-theme="light" | "dark"` on `<html>` from 
 }
 
 /* ---- Course scoping helper: set data-course="<key>" on any container ---- */
-[data-course="ink"]    { --course: var(--course-ink); }
-[data-course="sky"]    { --course: var(--course-sky); }
-[data-course="lagoon"] { --course: var(--course-lagoon); }
-[data-course="pine"]   { --course: var(--course-pine); }
-[data-course="moss"]   { --course: var(--course-moss); }
-[data-course="ochre"]  { --course: var(--course-ochre); }
-[data-course="clay"]   { --course: var(--course-clay); }
-[data-course="rose"]   { --course: var(--course-rose); }
-[data-course="plum"]   { --course: var(--course-plum); }
-[data-course="slate"], [data-archived="true"] { --course: var(--course-slate); }
+[data-course="ink"]    { --course: var(--course-ink);    --course-rgb: var(--course-ink-rgb); }
+[data-course="sky"]    { --course: var(--course-sky);    --course-rgb: var(--course-sky-rgb); }
+[data-course="lagoon"] { --course: var(--course-lagoon); --course-rgb: var(--course-lagoon-rgb); }
+[data-course="pine"]   { --course: var(--course-pine);   --course-rgb: var(--course-pine-rgb); }
+[data-course="moss"]   { --course: var(--course-moss);   --course-rgb: var(--course-moss-rgb); }
+[data-course="ochre"]  { --course: var(--course-ochre);  --course-rgb: var(--course-ochre-rgb); }
+[data-course="clay"]   { --course: var(--course-clay);   --course-rgb: var(--course-clay-rgb); }
+[data-course="rose"]   { --course: var(--course-rose);   --course-rgb: var(--course-rose-rgb); }
+[data-course="plum"]   { --course: var(--course-plum);   --course-rgb: var(--course-plum-rgb); }
+[data-course="slate"], [data-archived="true"] { --course: var(--course-slate); --course-rgb: var(--course-slate-rgb); }
 [data-course] {
-  --course-tint: color-mix(in srgb, var(--course) var(--course-tint-amount), var(--bg-surface));
-  --course-tint-border: color-mix(in srgb, var(--course) 28%, var(--bg-surface));
+  --course-tint: rgb(var(--course-rgb) / var(--course-tint-amount));   /* translucent: never use bare */
+  --course-tint-border: rgb(var(--course-rgb) / 0.28);
 }
+/* Tailwind v4 utility (index.css): the tint always composited over an opaque surface */
+@utility bg-course-tint {
+  background: linear-gradient(var(--course-tint), var(--course-tint)) var(--bg-surface);
+}
+
+:root[data-platform="windows"] { --traffic-light-inset: 0px; }
 
 /* ---- Global base ---- */
 html { font-size: 16px; }                     /* Settings > Text size scales this: 15px / 16px / 18px */
@@ -487,7 +545,7 @@ button, [role="tab"], [role="menuitem"] { cursor: default; }
 }
 ```
 
-`color-mix()` needs WebKit ≥ 16.2 (macOS 13+ Safari) and WebView2/Chromium ≥ 111. If the macOS minimum ADR goes lower, precompute tints into tokens (`--course-<key>-tint`) instead.
+v1.1: the macOS minimum is 12.0, whose WebKit may lack `color-mix()`, so no token or component may depend on it. Tints use the rgb-triplet + `bg-course-tint` pattern above. The canonical copy of this block is `src/styles/tokens.css`; if the two diverge, fix the code to match this document or update this document in the same change.
 
 **shadcn/ui alias layer** (so generated primitives pick up the system without edits). Add after the tokens, and change the shadcn Tailwind config to use `var(--x)` directly rather than `hsl(var(--x))`:
 
@@ -608,6 +666,8 @@ export default {
 
 Opacity modifiers (`bg-accent/50`) do not work with hex CSS variables in v3; use the dedicated tokens (`bg-accent-soft`, `bg-hover`) instead. **Tailwind v4** equivalent: put the same names in `@theme inline { --color-surface: var(--bg-surface); --color-fg-secondary: var(--text-secondary); … --font-sans: var(--font-sans); --radius-md: var(--radius-md); }` — v4 resolves `/50` modifiers via `color-mix`, so they work there.
 
+**v1.1, as implemented:** the app uses Tailwind v4 (`src/styles/index.css`, `@theme inline`) with the default palette removed (`--color-*: initial`), so only design-system colors exist. Because `/50`-style modifiers compile to `color-mix()`, which the macOS 12 WebKit may lack, **do not use opacity modifiers on token colors**; use the dedicated tokens. Tinted course backgrounds use the `@utility bg-course-tint` (§2.5), which composites over surface; never `bg-[var(--course-tint)]` or any other use of the bare translucent variable as a background. (If a `--color-course-tint` theme mapping also exists, the `@utility` must win; keep a component test that asserts the computed background is opaque.) The dark variant is `@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *))`; as before, prefer tokens over `dark:`.
+
 ---
 
 ## 3. Typography
@@ -648,9 +708,18 @@ Weights: only 400, 500, 600 (plus 300 for the big timer). Never 700+ in UI; bold
 ### 3.3 Numerals
 
 - `font-variant-numeric: tabular-nums` on: timer (big and pill), every duration, every count in tables/badges/sidebar, scores (`3 / 5 pts`), percentages, calendar times, analytics axes. Use the `.tnum` class or `data-numeric` attribute.
-- Durations: `1 h 05 min` in prose and cards; `1:05:42` in timers; never decimals of hours (`1.08 h`) in UI except analytics axes, where it is labeled.
-- Percentages: integers (`38%`); show `N/A` (with tooltip explaining the missing denominator) instead of `0%` when the denominator is zero.
-- Dates: `Thu 12 Dec`, relative only as a suffix (`Thu 12 Dec · in 9 days`). Respect OS locale for 12/24h.
+- Durations: `1 h 05 min` in prose, cards and tables; `1:05:42` in timers. Exactly one prose format (v1.1): never `1h14m`, never decimals of hours (`0.3 h`, `1.08 h`) in UI copy (write "about 20 min of review"); hour axes on charts may use `1 h`, `2 h` ticks. Round to the nearest minute for display. A non-zero duration under a minute is `< 1 min`, never `0 min` (`0 min` means exactly zero); the edit panel shows exact seconds (`Counts as 9 s`).
+- Percentages: integers (`38%`); show `N/A` (with tooltip explaining the missing denominator) instead of `0%` when the denominator is zero. Distribution tables use largest-remainder rounding so rows sum to exactly 100%.
+- Counts: real plurals (`1 source`, `2 sources`), never `item(s)`.
+
+### 3.4 Dates, times and time zones (v1.1)
+
+- **One formatter.** Every date, time and range goes through `lib/format.ts` (Intl with the user's locale and the OS 12/24h setting). No hand-built date strings. Formats: date `{weekday:'short', month:'short', day:'numeric'}` (`Thu, Dec 10` in en-US, `Thu 10 Dec` in en-GB); long date only in the Overview header; ranges with `Intl.DateTimeFormat.formatRange` (`9:00–11:00 a.m.`, `Nov 30 – Dec 6, 2026`). Compact ranges in narrow calendar columns: `9–11`, `11:10–1:10`.
+- **User's zone first.** All times display in the Settings time zone. When an item was entered in a different zone, its original zone follows as secondary text: `Due Mon, Dec 7 · 10:35 p.m. (Tue 3:35 a.m. UTC)` in `text-fg-tertiary`. Never show a date only in the source zone — it can land on a different calendar day than the planner shows.
+- **Date-only deadlines** read `end of day (23:59)` with the configured cutoff, never a clock time produced by a zone conversion.
+- **Relative suffixes** only after an absolute date: `Thu 10 Dec · in 9 days`, `Synced just now · 11:28 p.m.` (date added only when not today).
+- **Time-zone footnotes** (`Times in America/Toronto`) are `text-caption text-fg-tertiary` with a tertiary `Info` icon — not info-blue, which reads as a link.
+- **Fixtures** for screenshots and tests use round local times (09:00, or date-only), so reviews don't chase artefacts like `1:19 a.m.`.
 
 ---
 
@@ -700,7 +769,7 @@ Dark mode communicates elevation primarily through **lighter backgrounds** (`sur
 - Every card and panel: 1px `border-default`. Cards are *outlined*, not shadowed, at rest — this is a large part of the calm look.
 - Dividers inside components: 1px `border-subtle`.
 - Interactive boundaries that must be found without other cues (inputs, checkboxes, radio, segmented control outline): `border-strong`.
-- No double borders: a card inside a panel drops its border and uses `bg-inset` instead.
+- No double borders: a card inside a panel drops its border and uses `bg-inset` instead. v1.1: no bordered card inside a bordered card, ever (Settings sections hold rows separated by `border-t border-line-subtle`, not nested cards), and never more than two containers deep.
 - Dashed 1px borders mean one of two things only: *not tested* (status chip) or *proposed / not yet committed* (plan preview blocks, AI-proposed tasks, draft cheat entries). Never decorative.
 
 ### 4.5 Motion
@@ -743,20 +812,28 @@ Rules:
 
 - **Minimum window:** 960 × 640. Default: 1280 × 820. Restore last size/position.
 - **Sidebar:** 232px default, user-resizable 200–320px by dragging its right edge (6px hit area, `col-resize` cursor), collapsible with ⌃⌘S (macOS) / Ctrl+Shift+S (Windows) and the toolbar `PanelLeft` button. Collapsed = 0px (no icon rail; the toolbar keeps navigation reachable via ⌘1–⌘9). Width and collapsed state persist.
-- **Toolbar:** 52px, spans the content column only, background `bg-window`, 1px `border-subtle` bottom only after content scrolls under it (scroll-linked). Contains: sidebar toggle (when collapsed), page title (`title-3`, or breadcrumb `Courses › FIN 301`), page-specific actions (right-aligned, ghost/secondary buttons), the **timer pill**, then a `CircleHelp`/shortcuts button. The whole bar is `data-tauri-drag-region`; interactive children are excluded automatically.
-- Content scrolls; sidebar scrolls independently; the toolbar and sidebar footer never scroll.
+- **Toolbar:** 52px, spans the content column only, background `bg-window`, 1px `border-subtle` bottom only after content scrolls under it (scroll-linked). Left padding equals the page gutter (`pl-[var(--page-gutter)]`) so the title aligns with content. Contains: sidebar toggle (when collapsed), page title (`title-3`, or breadcrumb `Courses › FIN 301`), page-specific actions (right-aligned, **ghost/secondary or icon buttons only — never a filled primary**; the page's primary action lives in the page header or filter row), the **timer pill**, then a `CircleHelp`/shortcuts button. Icon-only toolbar buttons always have a Tooltip with the shortcut (`Undo plan change (⌘Z)`, `Export calendar (.ics)`).
+- **Drag region:** `data-tauri-drag-region` applies only to the element that carries it, not its children. The header and the title slot carry it; non-interactive title content gets `pointer-events-none` so clicks fall through to the drag region; breadcrumb links stay interactive. **[Mac check pending]**: dragging by the title text and double-click-to-zoom.
+- **Right-hand pane (v1.1):** at most **one** right pane at a time — a Page inspector (400px, `--inspector-w`) *or* the source viewer (`--viewer-w`, §6.14). Both are inline flex siblings that make the content column reflow; neither is a fixed overlay. Opening the viewer temporarily replaces an open inspector, which restores (with its state) when the viewer closes. If the content column would fall below 520px, the sidebar auto-collapses and restores on close if the collapse was automatic. While any inspector is mounted, set `--inspector-w` on `<html>` (toasts use it, §6.8).
+- Content scrolls; sidebar scrolls independently; the toolbar and sidebar footer never scroll. Inner scroll containers (calendar grid, threads) use `overscroll-behavior: contain`.
 
 ### 5.2 Title bar and platform handling
 
-**macOS** (primary):
-- `tauri.conf.json` window: `"titleBarStyle": "Overlay"`, `"hiddenTitle": true`, `"decorations": true`. Use `trafficLightPosition: { x: 18, y: 26 }` if the pinned Tauri 2 version supports it (verify in Phase 0) so the lights are vertically centered in the 52px toolbar; otherwise keep the default position and center the sidebar's top row on the default lights (about 28px), shrinking `--toolbar-height` to 44px.
+**macOS** (primary) — **[Mac check pending]** for everything in this block; implemented and verified on Windows builds only:
+- `tauri.conf.json` window: `"titleBarStyle": "Overlay"`, `"hiddenTitle": true`, `"decorations": true`, `"trafficLightPosition": { "x": 18, "y": 19 }`. v1.1 correction: v1.0 said `y: 26`, but tao treats `y` as the top inset of the buttons, so 26 would put their centre near 33px, below the toolbar's 26px centre. `y ≈ 19` (= 52/2 − 7) should centre them. **Acceptance on a real Mac:** the light centres line up with the centre of the sidebar's `PanelLeft` button and the toolbar title; adjust ±2px and record the final value here. If the option is unsupported, keep the default position and shrink `--toolbar-height` to 44px.
+- **Native window theme:** whenever the resolved theme changes, call `getCurrentWindow().setTheme('light' | 'dark' | null)` (`null` = Match system) next to the code that writes `data-theme`, so the title bar, traffic-light area, native select menus, date pickers, scrollbars and context menus follow the app, not only the OS. Set the window background (`backgroundColor` window option where the pinned Tauri supports it, otherwise at runtime) to `#F6F5F1` / `#171716` for the resolved theme so launch never flashes white.
+- **Menu bar:** build a custom `Menu` (keep the predefined Edit and Window items so ⌘C/⌘V/⌘A work in text fields): app menu with **Settings… ⌘,** and **Quit StudySpace ⌘Q**; View › Toggle Sidebar ⌃⌘S; Go › Overview…Cheat Sheets ⌘1–⌘8; Study › Start/Pause Timer ⌘⇧T, Mark for Revision ⌘⇧R, Add to Cheat Sheet ⌘⇧C. Menu items emit events to the frontend; every shortcut in the app is discoverable here.
+- **Close vs quit (v1.1):** on macOS, closing the window (red button, ⌘W) **never quits and never prompts**: `prevent_close` + hide, the app stays in the Dock and the menu-bar extra, and `RunEvent::Reopen` (Dock click) shows the window again. Quitting is ⌘Q / "Quit StudySpace" (`RunEvent::ExitRequested`). Only if a timer is active does quit ask, once: "Quit StudySpace? The timer is running. If you quit, you'll be asked about the time StudySpace wasn't running when you reopen it." — Cancel / Pause & Quit / Quit. The Settings › Timer option "When you close the window while a timer is running" is hidden on macOS (or reworded "When you quit while a timer is running").
+- **Context menus:** `preventDefault` on `contextmenu` for `.chrome`, cards and rows; course cards, chapter rows, topic rows, planner blocks and cheat-sheet entries get a Radix ContextMenu with the same items as their overflow menu. Text inputs keep the native menu (spelling, Look Up).
+- **Bring to front:** when an OAuth loopback redirect lands, call `window.set_focus()` (and `unminimize`) and show a confirming toast; on macOS the browser otherwise stays in front.
 - The sidebar's top 52px is empty except the traffic lights (reserve `--traffic-light-inset` = 78px from the left) and a right-aligned `PanelLeft` collapse button. When the sidebar is collapsed, the toolbar gets `padding-left: var(--traffic-light-inset)`.
-- **Translucency, honestly:** CSS `backdrop-filter` blurs only webview content, not the desktop behind the window. Default sidebar is therefore **opaque `bg-sidebar`** (a warm tint one step darker than the window) — it reads as a source list without pretending. Optional enhancement behind an ADR: Tauri `windowEffects` with the macOS `sidebar` material plus a transparent window, which then sets `[data-vibrancy="on"]` and `--bg-sidebar: transparent`. Only adopt it if it does not require `macOSPrivateApi` for the chosen distribution path and passes contrast checks over arbitrary wallpapers (it often does not for tertiary text — test before enabling).
+- **Translucency, honestly** **[Mac check pending — vibrancy not adopted]:** CSS `backdrop-filter` blurs only webview content, not the desktop behind the window. Default sidebar is therefore **opaque `bg-sidebar`** (a warm tint one step darker than the window) — it reads as a source list without pretending. Optional enhancement behind an ADR: Tauri `windowEffects` with the macOS `sidebar` material plus a transparent window, which then sets `[data-vibrancy="on"]` and `--bg-sidebar: transparent`. Only adopt it if it does not require `macOSPrivateApi` for the chosen distribution path and passes contrast checks over arbitrary wallpapers (it often does not for tertiary text — test before enabling).
 - Use `backdrop-filter: saturate(180%) blur(20px)` with `bg-window` at 80% alpha only for **sticky headers over scrolled content** (toolbar on scroll, sticky table headers), where it is real.
-- Menu bar: standard app menu with File / Edit / View / Go / Study / Window / Help; all shortcuts discoverable there.
+- **Keyboard labels:** every displayed shortcut goes through `shortcutLabel()` — `⌘↵`, `⌥ + arrow keys`, `⌘⇧R` on macOS; `Ctrl+Enter`, `Alt + arrow keys` on Windows. No hard-coded "Ctrl" or "Alt" strings in copy.
 
 **Windows:**
-- Keep the **native title bar** (`decorations: true`, default style) to preserve Snap Layouts, accessibility and correct caption buttons. The 52px app toolbar sits below it; no traffic-light inset (`--traffic-light-inset: 0`, set via `[data-platform="windows"]`).
+- Keep the **native title bar** (`decorations: true`, default style) to preserve Snap Layouts, accessibility and correct caption buttons. The 52px app toolbar sits below it; no traffic-light inset (`--traffic-light-inset: 0`, set via `[data-platform="windows"]`). `setTheme` (above) makes the native title bar follow the app theme; an optional caption-color match via DWM is ADR territory.
+- Closing the window while a timer runs asks once: keep running in the tray or quit, with "Remember my choice" (Settings › Timer). Without an active timer, close quits.
 - Optional later: Mica via `windowEffects` (Windows 11) — ADR required, same contrast caveats.
 - Shortcuts display `Ctrl` instead of `⌘`; never show both.
 
@@ -765,19 +842,19 @@ Set `data-platform="macos" | "windows"` on `<html>` at startup for these differe
 ### 5.3 Persistent compact timer pill
 
 - **Location:** right end of the toolbar, before the help button, on every route (it lives in the shell, not in pages). Not in the sidebar (it would disappear when collapsed) and never floating over content.
-- Also mirrored in the macOS menu bar extra / Windows tray (spec 12).
+- Also mirrored in the macOS menu bar extra / Windows tray (spec 12; details in §6.12).
 - Connection status (ChatGPT, Google Calendar) lives in the **sidebar footer**; when the sidebar is collapsed, a single status icon appears in the toolbar next to the timer pill (`Plug` icon; `CircleAlert` overlay in warning color if any service needs attention), opening the same status popover.
 
 ### 5.4 Content widths
 
 | Page type | Max width | Examples |
 |---|---|---|
-| Reading / focus | 720px (question column 680px) | Practice question, feedback, cheat-sheet editor, tutor thread |
+| Reading / focus | 720px (question column 680px) | Practice question, feedback, cheat-sheet list and editor, tutor thread |
 | Forms | 640px | Settings, onboarding, course settings |
 | Wide | 1200px | Overview, Course library, course Overview tab, Revision table, Analytics, Timer history |
 | Fluid | full content width | Planner calendar, document viewer with source pane |
 
-Content is centered within the content column. Do not stretch cards to fill ultra-wide windows; let whitespace grow.
+Content is centered within the content column. Do not stretch cards to fill ultra-wide windows; let whitespace grow. v1.1: cheat-sheet lists moved from wide to reading (at 1200px the 68ch body left half of every card empty); only their filter row may span wide.
 
 ### 5.5 Density
 
@@ -802,8 +879,8 @@ All components: visible focus ring (`outline: 2px solid var(--focus); outline-of
   - Selected: `bg-selected`, label weight 500, icon `accent-text`. `aria-current="page"`.
 - **Pinned course item:** 6px course-color dot in place of icon (with `--course` from `data-course`), label = course code + title truncated (`FIN 301 Corporate Finance`).
 - **Status footer:** 1px `border-subtle` top, padding 8px. Two rows, 26px each, `caption`:
-  - `[Bot] ChatGPT · Connected` (success icon `CircleCheck` 12px) / `Not connected` (tertiary, `CircleDashed`) / `Needs sign-in` (warning, `TriangleAlert`) / `Usage limit reached` (warning) / `Offline` (tertiary, `WifiOff`).
-  - `[CalendarDays] Google Calendar · Synced 4 min ago` / `Offline — showing cached` (warning) / `Not connected`.
+  - `[Bot] ChatGPT · Connected` (success icon `CircleCheck` 12px) / `Not connected` (tertiary, **`Unplug`** — v1.1; `CircleDashed` is reserved for Not tested) / `Demo mode` (tertiary, `FlaskConical`) / `Needs sign-in` (warning, `KeyRound`) / `Usage limit reached` (warning) / `Offline` (tertiary, `WifiOff`).
+  - `[CalendarDays] Calendar · Synced 4 min ago` (label "Calendar", not "Google Calendar", with `whitespace-nowrap` so the status never wraps) / `Synced 3 h ago` (warning icon once stale — same threshold as the planner's stale banner) / `Offline · cached` (warning) / `Needs sign-in` (warning, `KeyRound`) / `Not connected` (`Unplug`).
   - Click opens a status popover with details and Connect/Reconnect actions. Never show green "Connected" before the backend confirms.
 
 ### 6.2 Course card
@@ -828,7 +905,7 @@ Grid: `grid-template-columns: repeat(auto-fill, minmax(264px, 1fr))`, gap 16px, 
 +------------------------------------------+
 ```
 
-- Surface `bg-surface`, 1px `border-default`, radius `lg`, overflow hidden. Header band: `background: var(--course-tint)`, 1px `--course-tint-border` bottom, padding 12px 16px, 6px course dot + code in `var(--course)` (`caption`, 600, +0.02em).
+- Surface `bg-surface`, 1px `border-default`, radius `lg`, overflow hidden. Header band: `bg-course-tint` (composited, §2.5), 1px `--course-tint-border` bottom, padding 12px 16px, 6px course dot + code in `var(--course)` (`caption`, 600, +0.02em).
 - Body padding 16px; title `title-3`; next assessment line 12px below.
 - **Three separate indicators**, each its own row (never combined into one ring or score): icon 14px `text-tertiary`, label `caption text-secondary` (72px column), 4px meter (radius `pill`, track `--meter-track`, fill `--meter-reading` / `--meter-coverage` / `--meter-mastery`), value `caption tnum text-primary` right-aligned (40px column).
   - Reading = chapters marked read / total chapters → shows `7/12`.
@@ -840,8 +917,8 @@ Grid: `grid-template-columns: repeat(auto-fill, minmax(264px, 1fr))`, gap 16px, 
 - Footer: 1px `border-subtle` top, padding 8px 16px; `N chapters` and an overflow `MoreHorizontal` menu (Open, Edit, Change color, Pin to sidebar, Archive). Overflow button visible at rest (no hover-only affordances).
 - Hover: `border-strong`, `shadow-2`, `translateY(-1px)`. Whole card is one focusable link; the overflow menu is a separate tab stop.
 - Archived: header tint uses slate, an `Archive` chip "Archived", meters at 100% opacity (data is still true).
-- **Create card:** same size, dashed 1px `border-strong`, `bg-window`, centered `Plus` 20px + "New course" `callout 500 text-secondary`. Always the last item.
-- Library toolbar: search input (240px), sort segmented/select (Recent · Next deadline · Code · Title), "Show archived" toggle, primary "New course".
+- **Create card (v1.1, softened):** same size, dashed 1px `border-line` (not `border-strong`), transparent background, centered `Plus` 20px + "New course" `callout 500 text-secondary`; hover `border-line-strong` + `bg-hover`. Always the last item. At v1.0 strength it was the heaviest element on the screen.
+- Library filter row: search input (240px), sort select (Recent · Next deadline · Code · Title), "Show archived" checkbox, and the primary "New course" right-aligned **in this row, not in the window toolbar**.
 
 ### 6.3 Buttons
 
@@ -861,32 +938,44 @@ Grid: `grid-template-columns: repeat(auto-fill, minmax(264px, 1fr))`, gap 16px, 
 | lg | 40px | 16px | 15/24 500 | 18px | `md` |
 | icon | 28 / 32 / 40 square | — | — | 16 / 16 / 18 | `md` |
 
-- Icon + label gap 6px; icon leads. Icon-only buttons require `aria-label` and a tooltip with the shortcut.
+- Icon + label gap 6px; icon leads, **except forward navigation** ("Continue", "Next question"), where an `ArrowRight` trails (`iconPosition="end"`). Icon-only buttons require `aria-label` and a Tooltip with the shortcut.
+- **Placement (v1.1):** never a filled primary in the window toolbar (§5.1). A page's primary sits in its header row (e.g. workspace "Practice" beside the course title) or its filter row ("New course", "New assignment", "New entry").
+- **Disabled with a reason:** a disabled button the user might expect to work gets a Tooltip saying why ("Select items, or there's nothing due"); otherwise hide it. Never render rows of identical dead buttons (e.g. a disabled "Start" on every round without questions).
 - Loading: replace the leading icon with a 14px spinner (`Loader2`, rotating; static under reduced motion), keep the label, lock width, `aria-busy="true"`. Never change the label to "Saving..." and then "Saved!"; success is communicated by the resulting state.
-- Keyboard hint: primary buttons in focused flows show the shortcut in a `kbd` (`mono 11px`, `bg-inset`, radius `xs`, 2px 4px) e.g. **Submit `⌘↵`**.
+- Keyboard hint: primary buttons in focused flows show the shortcut in a `kbd` (`mono 11px`, `bg-inset`, radius `xs`, 2px 4px) e.g. **Submit `⌘↵`**. Inside a primary button the kbd is a translucent white chip on the accent; when the button is disabled the kbd becomes `bg-transparent text-fg-disabled` (v1.1: it kept its fill and became illegible). Labels come from `shortcutLabel()`.
 
 ### 6.4 Inputs
 
 - Text input / select trigger: height 32px (sm 28, lg 40), `bg-surface`, 1px `border-strong`, radius `md`, padding 0 10px, `body` text, placeholder `text-tertiary`.
-- Hover: border `text-secondary` color. Focus: border `accent`, plus focus outline (2px, offset 2px — only on `:focus-visible`; on mouse focus the accent border is enough).
+- Hover: border `text-secondary` color. **Focus (v1.1):** text inputs, textareas, selects and the rich-text editor use a macOS-style halo, not the offset outline: `focus:border-[var(--focus)]` plus `outline: 3px solid var(--focus-halo); outline-offset: 0`. (Text controls always match `:focus-visible`, so the v1.0 2px-offset outline produced a heavy double ring on every click.) Buttons, cards, tabs and rows keep the 2px outline with 2px offset.
 - Invalid: border `danger-solid`, message below in `caption text-danger-fg` with `OctagonAlert` 12px; `aria-invalid`, `aria-describedby`.
 - Label above, `callout 500 text-primary`, 6px gap; optional "Optional" suffix in `text-tertiary`. Help text `caption text-tertiary`, 4px below.
 - Textarea (answers, notes): min-height 160px, auto-grow to 480px then scroll, `body-lg` 15/24, padding 12px 14px, radius `lg` in the practice screen. Character/word count bottom-right `caption tnum text-tertiary`. Draft autosave status "Draft saved" appears only after the backend confirms persistence.
 - Checkbox 16px radius `xs`, radio 16px; checked fill `accent`. Switch 28×16 for settings only.
-- Search input: leading `Search` 14px icon, clear button `X` when non-empty, `⌘F` focuses it.
-- Date/time: always show timezone when it differs from the local zone (`17:00 CET`); date-only deadlines show the explicit cutoff ("due end of day, 23:59").
+- Search input: leading `Search` 14px icon, clear button `X` when non-empty, `⌘F` focuses it. `type="search"` gets `appearance-none`, `[&::-webkit-search-decoration]:appearance-none` and a hidden native cancel button.
+- **Select (v1.1) [Mac check pending]:** keep the native `<select>` (so the dropdown is the real OS menu) but add `appearance-none` and an absolutely positioned lucide `ChevronsUpDown` 14px `text-fg-tertiary pointer-events-none right-2`. Without it WKWebView renders an Aqua popup button that ignores height, radius, padding and dark tokens.
+- **Checkbox [Mac check pending]:** native with `accent-color: var(--accent)` (Safari 15.4+; an older macOS 12 WebKit shows the system checkbox, acceptable). Don't add border/radius classes to a native box — they do nothing. Use Radix Checkbox only where an exact look matters.
+- **Date and time fields (v1.1):** no native `<input type="date">` / `datetime-local` (they render `yyyy-mm-dd` / `2026-11-30 02:00 PM`, mixing ISO dates with 12-hour time, and an unstyled segmented field in WebKit). Use segmented Date and Time fields (e.g. react-aria DateField/TimeField) styled with the text-control class, in the app's date format and the OS 12/24h setting, with the zone as help text ("Times in America/Toronto"). Date-only deadlines state the cutoff ("Date-only deadlines are due at end of day (23:59, America/Toronto)"). See §3.4 for display rules.
+- **Text substitutions [Mac check pending]:** WKWebView applies macOS smart quotes, smart dashes, autocorrect and auto-capitalization. Set `spellcheck="false" autocorrect="off" autocapitalize="off"` (plus `data-gramm="false"`) on LaTeX fields, `<code>` marks, OAuth client-ID fields and Calculation-type answers. Keep spellcheck on for prose.
+- **Time zone and appearance pickers:** the zone select shows a friendly label ("Toronto — Eastern Time (UTC−05:00)") with the IANA ID in help text; Appearance is a segmented control (Light / Dark / Match system), not a select.
+- **Inline validation:** validate a known format before enabling Save (e.g. an OAuth client ID ends in `.apps.googleusercontent.com`). Copyable values (scopes, paths) get a ghost `Copy` icon button with a "Copied" Tooltip.
+- **Two-option settings** (Examinable | Supporting, Date only | Date and time) use the small segmented control as a `role="radiogroup"` (§6.5), never a chip or toggle button whose label flips.
 
 ### 6.5 Tabs and segmented controls
 
 - **Tabs** (course workspace: Overview · Chapters & Materials · Tutor · Practice · Revision · Cheat Sheets · Analytics · Settings): underline style, height 40px, items padding 0 12px, `callout 500 text-secondary`; hover `text-primary`; selected `text-primary` + 2px `accent` underline flush with a 1px `border-subtle` baseline. Underline slides between tabs at `fast` (no slide under reduced motion). Overflow: horizontal scroll with fade edges, no wrapping. Arrow keys move focus, Enter/Space activates (Radix Tabs, `activationMode="manual"`). ⌘1–⌘8 switch tabs inside a course workspace only when focus is in the workspace.
-- **Segmented control** (Planner Day/Week/Month/Agenda, Analytics range, Practice mode filters): track `bg-inset` with 1px `border-default`, radius `md`, height 28px, 2px inner padding; selected segment `bg-surface` + `shadow-1`, radius `sm`, `callout 500 text-primary`; others `text-secondary`.
+- **Segmented control** (Planner Day/Week/Month/Agenda, Analytics range, Practice mode filters, reading state Unread/Reading/Read): track `bg-inset` with 1px `border-default`, radius `md`, height 28px, 2px inner padding; selected segment `bg-surface` + `shadow-1`, radius `sm`, `callout 500 text-primary`; others `text-secondary`. Width is intrinsic (`inline-flex w-auto`), never stretched to the container. Small variant (h-6, `caption`) for in-row switches such as **Examinable | Supporting** (§6.16). As a value control it is a `role="radiogroup"` with an `aria-label` ("Role in exam scope").
+- Tab lists get `-ml-3` so the first label aligns with the content edge; fade edges appear only when the strip actually overflows.
 
 ### 6.6 Badges and status chips
 
-- **Status chip:** height 22px, radius `sm`, padding 0 8px, gap 4px, icon 12px stroke 2, text `caption` (12/16 500). Colors from `--status-*`. Always icon + label. `not_tested` has a dashed border; `mastered` is solid-filled. Compact variant (tables at < 120px column): icon only + `aria-label` + tooltip — allowed **only** where a column header names the status.
+- **Status chip:** height 22px, radius `sm`, padding 0 8px, gap 4px, icon 12px stroke 2, text `caption` (12/16 500). Colors from `--status-*`. Always icon + label. `not_tested` has a dashed border; `mastered` is solid-filled. Compact variant (tables at < 120px column): icon only, allowed **only** where a column header names the status. v1.1: its accessible name is `<span className="sr-only">{label}</span>` inside the chip (an `aria-label` on a bare `<span>` is ignored by VoiceOver/Narrator) and its tooltip is the Tooltip component, not `title`.
+- **Status levels (v1.1):** wherever a status could belong to a question or to a topic, say which: "This question: Redo · Topic: Redo". A question answered only with help shows `LifeBuoy` **"Assisted only"**, never "Not tested".
+- **Work-state chips** (rounds, assignments, tasks): Not started `Circle` (solid neutral border), In progress `Hourglass`, Done `CircleCheck`, Scheduled `CalendarClock`. `Play` is reserved for the running timer and `CircleDashed` for Not tested.
+- **Weights** always carry their noun: "Weight 25%" or "25% of grade". A bare `25%` next to progress reads as completion.
 - **Neutral badge / count:** height 20px, radius `sm`, `bg-inset`, `caption tnum text-secondary`.
-- **Course chip:** `bg: var(--course-tint)`, 1px `--course-tint-border`, 6px dot + code in `var(--course)`, `caption 600`. Used for course scope on practice, planner inspector, timer attribution.
-- **Provenance chips** (`caption`, neutral badge styling with icon): `Generated` (`Bot`) for AI output, `Edited` (`PenLine`), `Proposed` (dashed accent-soft border, `CircleDotDashed`), **`Demo`** (warning colors, `FlaskConical`) for mock-provider output — mandatory and not dismissible. Attempt type chips: `Independent` (`User`), `Assisted` (`LifeBuoy`, warning colors), `Retest` (`RotateCw`).
+- **Course chip:** `bg-course-tint` (composited), 1px `--course-tint-border`, 6px dot + code in `var(--course)`, `caption 600`. Used for course scope on practice, planner inspector, timer attribution. When every row in a list belongs to the same course, show the course once in the header instead of on each row.
+- **Provenance chips** (`caption`, neutral badge styling with icon): `Generated` (`Bot`) for AI output, `Edited` (`PenLine`), `Proposed` (dashed accent-soft border, `CircleDotDashed`), **`Demo`** (warning colors, `FlaskConical`) for mock-provider output — mandatory and not dismissible. Attempt type chips: `Independent` (`User`), `Assisted` (`LifeBuoy`, warning colors), `Retest` (`RotateCw`). v1.1: when a whole batch shares a provenance (e.g. 5 demo topic proposals), show the chip **once** in the batch header, not on every row. Provenance accumulates (`Demo` + `Edited`); it is never replaced.
 - **Flag chip:** `Flag` icon + "Flagged", accent-soft colors. Independent of mastery chip; both may appear side by side.
 
 ### 6.7 Empty states
@@ -902,22 +991,27 @@ Anatomy (centered in the content region, max-width 400px, top offset ~20vh):
 | Course library | `Library` | No courses yet | Add a course to collect its materials, practice questions and deadlines in one place. | New course · *Try the example course* (link) |
 | Overview (first run) | `Sunrise` | Your day will appear here | Once you add a course and a deadline, today's plan, reviews and study time show up here. | Add a course |
 | Overview hours chart (no sessions) | `Timer` | No study time logged this week | Start the timer from anywhere — sessions show up here. | Start timer |
-| Materials | `FileUp` | No materials in this course | Drop PDFs, slides or notes here. Files are copied into StudySpace and stay on this computer. | Import files |
+| Materials (course) | `FileUp` | No materials in this course | Drop PDFs, slides or notes here. Files are copied into StudySpace and stay on this computer. | Import files |
+| Materials (chapter selected) | `FileUp` | No materials for this chapter yet | Same body; copy must match the card's scope. | Import files |
 | Practice | `MessageCircleQuestion` | No rounds yet | Practice needs a confirmed topic list. Review the suggested topics first. | Review topics |
 | Revision | `Flag` | Nothing due for revision | Questions you flag, or that need another attempt, will be queued here. | — (no fake CTA) |
 | Cheat sheets | `NotebookPen` | No entries yet | Use "Add to cheat sheet" on any question, or write an entry yourself. | New entry |
-| Planner | `CalendarRange` | Nothing to plan yet | Add an assessment or assignment with a deadline, then generate a plan you can review before it's applied. | Add deadline |
+| Planner | `CalendarRange` | Nothing to plan yet | Add an assessment or assignment with a deadline, then generate a plan you can review before it's applied. | Add a deadline or task |
+| Today's plan (Overview, suggestions waiting) | — (inline, no tile) | Nothing planned today. | — | Secondary "Review 39 suggested tasks" (opens Planner with the suggestions inspector). Said once; no separate banner on Overview. |
 | Analytics | `ChartNoAxesColumn` | Not enough data yet | Charts appear after your first saved study session or graded attempt. | — |
 
 Error state uses the same anatomy with `OctagonAlert` in `danger-fg`, the error message from the IPC `{code,message}` in plain language, a `Retry` secondary button when `retryable`, and a "Copy details" ghost button exposing the `correlationId`.
 
+**Error copy is mapped from the IPC code (v1.1), never generic:** `auth_required` → "Sign in to ChatGPT to …" + Connect / Reconnect; `offline` → "Couldn't reach … Check your connection."; `quota_exhausted` → "… asked StudySpace to slow down — retrying at 11:45 p.m."; `provider_error` → "… had a problem — retrying automatically"; `cancelled` → "Cancelled. Nothing was changed." Every failure that touches user work states what was kept ("No grade was recorded; your answer is saved."). Advice must be true in the current mode (no "Connect ChatGPT" for a demo-mode failure that has nothing to do with sign-in). Copy is US English throughout ("Practice", "color"; not "Practise").
+
 ### 6.8 Toasts
 
-- Position: bottom-right of the content area, 16px from edges, width 360px, stack max 3 (newer on top), `bg-raised`, 1px `border-default`, `shadow-3`, radius `md`, padding 12px 14px.
+- Position: bottom-right of the **content column**, 16px from its edges, never over a right pane: the Toaster viewport uses `bottom: 16px; right: calc(var(--inspector-w, 0px) + 16px)` (the viewer pane sets the same variable to its width). Width 360px, stack max 3 (newer on top), `bg-raised`, 1px `border-default`, `shadow-3`, radius `md`, padding 12px 14px.
+- **Errors about the object an inspector is showing go inside that inspector, not in a toast** (v1.1). Example: a rejected planner drag snaps the block back and shows an inline danger note at the top of the inspector: "Couldn't move this block: that time overlaps another 'Problem set 4' block (Wed 11:10 a.m.–1:10 p.m.). Nothing changed."
 - Content: 16px semantic icon + `callout` message (one line, ≤ 60 chars) + optional single action (ghost sm, e.g. **Undo**) + close `X`.
 - Duration: 4s for success/info; **errors and anything with Undo persist until dismissed or 10s**, pausing on hover/focus. `role="status"` (info/success) or `role="alert"` (error).
-- Use toasts only to confirm completed background actions ("Session saved · 1 h 52 min", "Added to *FIN 301 cheat sheet*"). Never for warnings that require a decision (use an inline banner), never for validation errors (inline), never before the backend confirms the commit.
-- Inline **banner** (the toast's sibling for persistent conditions): full content width, radius `md`, semantic bg/border, icon + title + description + actions; used for plan shortfall, stale calendar, uncertain timer gap, AI usage limit.
+- Use toasts only to confirm completed background actions ("Session saved · 1 h 52 min", "Added to cheat sheet" + **View**, "Plan applied" + **Undo**). Never for warnings that require a decision (use an inline banner), never for validation errors (inline), never before the backend confirms the commit, and never when the result already appears in place (e.g. no "5 topics suggested" toast when the proposals render right there).
+- Inline **banner** (the toast's sibling for persistent conditions): full content width, radius `md`, semantic bg/border, icon + title + description + actions; used for plan shortfall, stale calendar, calendar sign-in expired, uncertain timer gap, AI usage limit. One condition = one banner = one retry action; the row it describes shows only the last-known state beneath it (no duplicated message or second retry button).
 
 ### 6.9 Dialogs (sparingly)
 
@@ -925,6 +1019,9 @@ Allowed only for: destructive confirmation (with dependent-record preview), time
 
 - Width 480px (md) / 640px (lg); radius `xl`; `bg-raised`; `shadow-4`; scrim `bg-overlay`; padding 24px; title `title-2`; body `body text-secondary`; footer buttons right-aligned, 8px gap, Cancel (secondary) left of the action; destructive action uses the Destructive variant and names the object ("Delete 'FIN 301' permanently").
 - Opens with opacity + scale 0.98→1 at `slow`/enter; focus moves to the first meaningful control (Cancel for destructive dialogs); Esc closes; focus returns to the invoking element.
+- **Choice-dependent action (v1.1):** when a dialog offers options (radio cards), the action button reflects the selected option. Disconnect Google Calendar: "Keep cached events" → primary "Disconnect" (reversible); "Delete cached events" → Destructive "Disconnect and delete". Add one honest consequence line ("Your current plan isn't changed. The next plan will no longer avoid these busy times.").
+- **Completion dialogs that require a follow-up step** (e.g. Backup restored → Reload) have no close X and no Esc; the only exit performs the step, and the copy describes the state truthfully ("Restore complete. Reload to open the restored data.").
+- **Never put a rich editor in a Popover or Dialog.** Popovers dismiss on outside click/Esc and lose edits. Editors are inline (§6.17). If a floating editor is unavoidable, block outside-click and Esc dismissal while dirty.
 
 ### 6.10 Practice question screen
 
@@ -934,16 +1031,20 @@ Structure, top to bottom:
 1. **Scope bar** (sticky under the toolbar, 44px, `bg-window`, 1px `border-subtle` bottom): course chip + `Ch 12 · Round 3 — Lists & rules` (`callout text-secondary`) + source-policy chip (`ShieldCheck` "Strict sources" / `Layers` "Exam scope" / `Globe` "General — outside knowledge labeled"). Right side: round progress text `Question 4 of 12` (`caption tnum`) and a segmented progress strip (12 segments, 4px tall, 2px gaps; answered segments `text-secondary` fill, current segment `accent`, unanswered `meter-track`), then `Pause round` (ghost, `Pause`) and `Exit` (ghost, `X`). Below the strip in `caption text-tertiary`: `Attempted 3 · Independent 3`.
 2. **Question card**: `bg-surface`, 1px `border-default`, radius `lg`, padding 28px 32px.
    - Meta row (`caption text-tertiary`): type chip (`Written answer` / `Multiple choice` / `Case` / `Calculation`), `4 pts`, source label `FileText Lecture 12 slides · p. 14` (reveals no answer), topic name. Right: `Lightbulb` ghost sm "Hint" with tooltip "Using a hint makes this attempt assisted".
-   - Prompt: `question` style (serif 20/30), `text-primary`, max 68ch. KaTeX inline math inherits size.
+   - **Hint confirmation (v1.1):** the first click does not reveal; it expands an inline row under the meta line: "Show a hint? This attempt will count as assisted." — **Show hint** / Cancel, plus "Don't ask again this round". The revealed hint sits in a `bg-inset` block with `Lightbulb` and is followed by the warning line "This attempt will count as assisted." Hints never contain the answer.
+   - Prompt: `question` style (serif 20/30, **weight 400** — headings inside the card must not inherit 600), `text-primary`, max 68ch. KaTeX inline math inherits size. Don't repeat the source label inside the prompt text.
    - MCQ options: full-width rows 48px min, radius `md`, 1px `border-default`, `body-lg`, leading letter key (`A`–`E`, `mono caption` in a 22px `bg-inset` square) — keyboard 1–5/A–E selects; selected: `accent-soft` bg, `accent` border, `CircleDot` icon. Before submission there is no correct/incorrect coloring.
    - Written answer: textarea per 6.4 (radius `lg`, `bg-surface`, `border-strong`), placeholder "Write your answer in your own words…".
-3. **Action bar** (sticky to the bottom of the content area, 64px, `bg-window` at 90% + backdrop blur, 1px `border-subtle` top), split in two groups:
+3. **Action bar** (a slot pinned to the bottom of the content area, outside the scroll container, 64px, `bg-window` at 90% + backdrop blur, 1px `border-subtle` top), split in two groups:
    - Left — **always visible, in every state** (presenting, draft, evaluating, evaluated, follow-up, history): secondary sm buttons with labels, never icon-only:
      - `Flag` **Mark for revision** (toggle; pressed state = accent-soft bg, `Flag` filled, label "Marked for revision", `aria-pressed`). Shortcut ⌘⇧R.
-     - `NotebookPen` **Add to cheat sheet** (opens popover; after saving, label becomes "In cheat sheet" with `Check`, click opens entry). Shortcut ⌘⇧C.
+     - `NotebookPen` **Add to cheat sheet** (before feedback: the small choice popover in item 4; after feedback: the inline preview of §6.17; after saving the label becomes "In cheat sheet" with `Check`, and clicking it opens the entry). Shortcut ⌘⇧C.
    - Right — state-dependent: `Skip` (ghost), `I don't know` (ghost; confirms that it records a zero), **Submit `⌘↵`** (primary, disabled until a non-empty answer/selection). After evaluation: `Answer follow-up` (secondary) / **Next question `⌘↵`** (primary).
 4. **Add to cheat sheet before feedback** — popover (320px, `shadow-3`): two radio options: (a) "Save the question only — the answer will be added after you submit" (default), (b) "Reveal the answer and save it now" with a `TriangleAlert` warning line in `warning-fg`: "This attempt will count as assisted." Then **Save** primary sm. A cheat-entry preview (editable, `reading` serif) appears before saving any AI-generated text.
-5. **Evaluating** state: answer becomes read-only (`bg-inset`), a calm inline status row "Grading against 4 rubric points…" with a static `Loader2` (no spinner under reduced motion) and `Cancel` ghost. On failure: inline danger banner, `Retry` keeps the same request ID; never shows a zero.
+5. **Evaluating** state: answer becomes read-only (`bg-inset`), a calm inline status row "Grading against 4 rubric points…" with a static `Loader2` (no spinner under reduced motion) and `Cancel` ghost.
+6. **Grading failed (v1.1):** inline danger banner with code-specific copy (§6.7) and "No grade was recorded; your answer is saved."; never shows a zero.
+   - **If the attempt is durable** (`pendingAttempt` exists): the answer stays **read-only** (`bg-inset`, `aria-readonly`), Submit / I don't know / Skip are hidden, and **Retry `⌘↵`** becomes the primary in the action bar (same request ID, grades the stored answer). A ghost "Edit and resubmit" explicitly abandons the failed request ("Your saved answer will be replaced") and creates a new one. The text on screen must always be the text that gets graded.
+   - **If no attempt was created** (submit itself failed): the answer stays editable and Submit stays.
 
 Interaction rules: one question at a time; no answer, correct choice or rubric content in the DOM before submission (not merely hidden with CSS). Draft persists; on resume the cursor returns to the exact question with draft restored and a quiet `info` line "Resumed where you left off".
 
@@ -953,7 +1054,8 @@ Renders below the read-only answer inside the same column; the page scrolls to i
 
 ```
 +--------------------------------------------------------------+
-| 3 / 5 pts      [RotateCw Redo]   [User Independent · first]  |  stat (tnum) + status chip + attempt chip
+| 3 / 5 pts  [User Independent · first]                         |  stat (tnum, items-baseline) + attempt chip
+| This question: (Redo) · Topic WACC: (Redo)                     |  status levels named (v1.1)
 | Grader confidence: low — consider disputing  (info, only if low)
 |--------------------------------------------------------------|
 | Rubric                                                        |  title-3
@@ -978,10 +1080,11 @@ Renders below the read-only answer inside the same column; the page scrolls to i
 
 - Container: `bg-surface`, 1px `border-default`, radius `lg`, padding 24px 28px, sections separated by 1px `border-subtle` with 20px vertical spacing.
 - Score: `stat` 28/32 tnum, "pts" in `title-3 text-secondary`. The score is computed by the backend from awarded points — the UI never recomputes or rounds differently.
-- Resulting status chip (per 2.3) and attempt-type chip (`Independent · first`, `Independent · retest`, `Assisted`, `Immediate correction`). If the attempt was assisted, add a one-line `warning` note: "Assisted attempts don't count toward mastery."
+- Attempt-type chip (`Independent · first`, `Independent · retest`, `Assisted`, `Immediate correction`) beside the score; "/ 5 pts" sits on the stat's baseline.
+- **Status levels (v1.1):** a caption row names each level: "This question: [Redo] · Topic 'WACC — definition and components': [Redo]", using the topic's resulting status from the backend. For an **assisted** attempt show no mastery chip — show the Assisted chip and the note "Assisted attempts don't change mastery. Topic stays Redo." Never show "Not tested" to someone who just answered.
 - Rubric row: 20px icon — `CircleCheck` (`success-fg`) **Awarded**, `CircleMinus` (`warning-fg`) **Partial**, `CircleX` (`danger-fg`) **Missing** — with the word visually hidden or shown in `caption` for screen readers and color-blind users (render the word in `caption text-tertiary` after the points: `2 / 2 · Awarded`). Expected element `body 500`; points right-aligned `callout tnum`; evidence quote from the user's answer in an inset block (`bg-inset`, 2px left border `border-strong`, `body text-secondary`, italic not allowed — use quotes); explanation `body text-secondary`.
 - Missing elements: bulleted `body` list if the model returned any outside the rubric rows.
-- Correct answer in `reading` serif; "In simple terms" and "Example" honor user preferences (no tables, examples beneath definitions).
+- Correct answer in `reading` serif; "In simple terms" and "Example" honor user preferences (no tables, examples beneath definitions). **Omit a section the provider didn't return** — never fill it with meta text ("Demo question generated from…" is not an explanation). Demo provenance appears once, under the score line ("Demo grading compares key words with the rubric; it is not a real assessment."), not repeated on every rubric row; meta rubric items ("Uses the course's own terms") are excluded from the correct-answer text.
 - Source chips: neutral badge with `FileText` + label; click opens the source pane at that page; unresolvable source shows `FileX` + "Source unavailable" (never hidden).
 - Dispute grade: ghost button opens an inline form (reason textarea + corrected points per rubric row) — appends an override record; the panel then shows "Grade corrected by you · 4 / 5" with the original visible on expand.
 
@@ -992,35 +1095,141 @@ Renders below the read-only answer inside the same column; the page scrolls to i
 - Above digits: session title (`title-2`, editable inline) and attribution chips (course chip, chapter, activity type chip). Switching course elsewhere never changes these — attribution changes only here.
 - Below: controls row, lg buttons: **Pause** (primary) / **Resume** (primary), **Stop** (secondary, `Square`), overflow (Discard → confirmation, Edit start time). Start state: **Start** (primary, `Play`) with optional title/course pre-fill fields above.
 - Status line under digits, `caption text-tertiary`: `Started 11:30 · paused 15 min`. Repaint at most every 1s from backend timestamps.
-- **Uncertain gap** (after sleep/crash): warning banner above the timer, "StudySpace wasn't running between 13:02 and 14:47. Include this time?" with **Exclude** (default, secondary) / Include / Edit. Persistent until answered.
+- **Uncertain gap** (after sleep/crash): warning banner above the timer, "StudySpace wasn't running between 13:02 and 14:47 — include this time?" with **Exclude** (default, secondary) / Include / Edit…. Persistent until answered. While undecided, the pill shows a 12px `TriangleAlert` in `warning-fg` (aria-label "Timer needs review") and the same banner appears on Overview. The history row carries an "Uncertain time" chip; after Include/Edit the row shows "Edited" with a Tooltip saying what changed ("Included 2 h of uncertain time · 10:35 p.m.").
+- Primary actions in the timer card are all `lg` (Start, Pause, Resume, Save session). The stopped state shows "Stopped — review and save. Pauses are not counted.", the save form, a destructive-ghost "Discard…" left and **Save session** right.
 
 **Compact pill** (toolbar, every route):
 - Height 28px, radius `pill`, `bg-raised`, 1px `border-default`, `shadow-1`, padding 0 4px 0 10px, gap 8px.
-- Idle: ghost pill with `Timer` 14px + "Start timer" `callout 500 text-secondary`; click starts the start popover (title, course, activity) — no auto-start.
+- Idle: bordered pill (`border-line bg-raised`, same footprint as running so nothing shifts) with `Timer` 14px + "Start timer" `callout 500 text-secondary`; click opens the Timer or the start popover — no auto-start. Unsaved (stopped, pending save): `Square` icon + digits + "Unsaved" in `warning-fg`.
 - Running: 8px filled dot in `var(--course)` of the attributed course (or `text-secondary` if uncategorized) + elapsed `H:MM:SS` `callout 500 tnum text-primary` + course code `caption text-tertiary` (hidden below 1100px window width) + 22px icon button `Pause` inside the pill (always visible).
 - Paused: `Pause` icon 12px in `warning-fg` replaces the dot, digits `text-secondary`, inner button becomes `Play`.
 - Click (outside the inner button) opens a popover (320px): title, attribution, start time, Pause/Resume, Stop, "Open Timer". `aria-label="Timer running, 1 hour 7 minutes, Corporate Finance"`; live updates are **not** announced every second (use `aria-live="off"`; announce only state changes).
 - Width is fixed per state via tabular numerals so the toolbar never jitters.
 
-**History list** (below big display): grouped by local day; day header `callout 600` + day total `tnum` right; rows 40px: time range `tnum`, title, course chip, activity, duration right-aligned `tnum`; edited sessions show `PenLine` "Edited". Split sessions show segments as indented sub-rows summing to the parent.
+**History list** (below big display): grouped by local day; day header `callout 600` + day total `tnum` right; rows 40px: time range `tnum` (`whitespace-nowrap`, `formatRange`), title (`min-w-[10rem]`, never truncated to a letter), course chip, activity, duration right-aligned `tnum`; edited sessions show `PenLine` "Edited". Below ~560px container width (inspector open) chips move to a second line and Activity hides. Active sessions show a chip in the duration column — **Running** (`Play`, accent-soft), **Paused** (`Pause`, warning), **Unsaved** (`CircleAlert`, warning) — never lower-case link-blue words. Split sessions show segments as indented sub-rows; **if the segments don't sum to the net duration, a final sub-row "↳ Unallocated · 15 min" (`text-fg-tertiary`) makes the total add up** (same in the edit panel, where segments replace the single Chapter field as a read-only "Split" list with "Edit split"). Durations under a minute read `< 1 min`.
+
+**Manual entry and edit panels:** default a manual range that cannot overlap the running session (End = min(now, active session start), Start = End − 60 min); run the overlap check live (debounced) so the overlap notice appears before submit. Remembered attribution is labelled "(last used)"; otherwise default to "Other" — never silently pre-attribute.
+
+**Menu-bar extra (macOS) / tray (Windows) — [Mac check pending]:**
+- Monochrome **template** image (`icon_as_template(true)`); a second template image (stopwatch with pause bars) when paused. Never an emoji such as "⏸" in the title — it can render in color.
+- Title shows elapsed **`H:MM`**, updated at minute boundaries by a **Rust-side** ticker (webview timers are throttled when the window is hidden). The menu-bar font has proportional digits, so a 1 Hz `H:MM:SS` title would jitter neighbouring items; seconds are an opt-in setting ("Show seconds in menu bar").
+- Menu: a disabled status line first ("Running · 1:05 · FIN 301 — Ch 12"), then only the applicable actions (Start, or Pause/Resume and Stop…), separator, Open StudySpace, Quit StudySpace ⌘Q. Start from the menu starts Uncategorized unless the status line shows the attribution it will use.
+- Windows tray has no title: elapsed time and state go in the tooltip.
+- Close/quit semantics: §5.2.
 
 ### 6.13 Planner calendar blocks
 
-Week view: 7 day columns, hour rows 48px (comfortable) / 40px (compact), gridlines `--planner-gridline`, off-hours (outside availability windows) `--planner-offhours`, sleep hours collapsed into a 24px band labeled "Sleep 23:30–07:00" (expandable). Current time: 1px `--planner-now` line with a "Now" label pill in the hour gutter. Blocks have radius `sm` (`xs` if < 30 min), 2px gap from column edges, text `caption`; < 30 min blocks show title only.
+Week view: 7 day columns, hour rows 48px (comfortable) / 40px (compact), hour gutter in locale hours (`8 a.m.` / `08:00`), gridlines `--planner-gridline`, off-hours (outside availability windows) `--planner-offhours`, sleep hours collapsed into a 24px band labeled "Sleep 23:30–07:00" (expandable). Current time: 1px `--planner-now` line with a "Now" label pill in the hour gutter. Today's header: accent dot + accent text ("• Tue 1"), never wrapping. Blocks have radius `sm` (`xs` if < 30 min), 2px gap from column edges, text `caption`; < 30 min blocks show title only.
+
+**Block content (v1.1):** each day column is a `@container`. Course code on its own line (`text-micro font-semibold text-course`), hidden below 110px column width (the 3px bar and tint carry identity; full text in Tooltip and aria-label). Title wraps with `line-clamp` = floor((height − 8) / 16) lines — never truncated to one line while the block has room. Time line directly under the title (no `justify-between`) only when the block is ≥ 56px, compact `formatRange` (`9–11`, `11:10–1:10`). While an inspector is open, days with no study window and no items collapse to 40px columns.
+
+**Deadline strip:** a sticky strip under the day-header row holds one chip per deadline (icon, course code, title, time or "end of day"), so late-evening deadlines are visible without scrolling. The in-grid line is drawn only when the time falls inside the visible hours. Assessments use `Flag` + `danger` colors, assignments `ClipboardList` + `warning` colors; the type is also in the aria-label (never color alone). Month view uses the same icons.
+
+**Selection vs focus:** a selected block gets `border-accent` + `shadow-2`; the 2px outline is reserved for `:focus-visible`. During drag, the grid sets `user-select: none` and chips `-webkit-user-drag: none` **[Mac check pending]**. Shortcuts: ⌘← / ⌘→ previous/next period, ⌘T today; ⌥ + arrows moves a focused block, ⌥⇧ + arrows resizes (labels via `shortcutLabel`).
 
 | Block type | Fill | Border / edge | Icon + label | Text | Interaction |
 |---|---|---|---|---|---|
-| **Study (planned)** | `var(--course-tint)` | 3px left bar `var(--course)`, 1px `--course-tint-border` | course code + task title, time `tnum` | `text-primary` / secondary | Drag/resize, context menu |
+| **Study (planned)** | `bg-course-tint` | 3px left bar `var(--course)`, 1px `--course-tint-border` | course code + task title, time `tnum` | `text-primary` / secondary | Drag/resize, context menu |
 | **Locked** | as Study | **1.5px solid `var(--course)`** all sides | `Lock` 12px top-right + "Locked" in tooltip/aria | as Study | Not draggable by scheduler; user can unlock |
 | **Completed** | `bg-inset` | 1px `border-default`, 3px left bar `var(--course)` at 50% | `CircleCheck` 12px `success-fg` + "Done" | `text-secondary` | Read-only; links to logged session |
-| **In progress** | as Study | 3px left bar + 1px `accent` outline | `Play` 12px + "Now" | `text-primary` | Opens timer |
+| **In progress** | as Study | 3px left bar + 1px `accent` outline | `Play` 12px + "Now" (the one place `Play` appears outside the timer: it *is* the timer) | `text-primary` | Opens timer |
 | **Conflict** | `danger-bg` with 45° stripes (`repeating-linear-gradient` of `danger-border` 1px every 6px) | 1.5px `danger-solid` | `TriangleAlert` 12px + "Conflict" | `text-primary` | Click opens inspector explaining what overlaps and options; never auto-moved |
 | **External busy** (Google) | `--block-busy-bg` with 45° `--block-busy-stripe` | none | `CalendarDays` 12px + event title, or "Busy" if privacy mode | `text-secondary` | Not draggable, not editable; tooltip shows calendar name |
-| **Proposed** (replan preview) | transparent | 1.5px **dashed** `accent` | `CircleDotDashed` + "Proposed" | `text-primary` | Shown only in preview; moved-from position drawn as dashed `border-default` ghost |
+| **Proposed** (replan preview, v1.1) | `bg-surface` | 1.5px **dashed `var(--course)`** (course identity stays visible) | `CircleDotDashed` in `text-course` + title; the word "Proposed" only in aria-label | `text-primary` | Shown only in preview. Unchanged committed blocks render at `opacity-60` during preview |
+| **Moved-from ghost** | transparent | 1px dashed `border-default` | `MoveRight` 12px + title, **no strikethrough**; aria "Moved to Thu 3 Dec 9:00 a.m." | `text-tertiary` | Hover/selecting its proposed block outlines the ghost (`outline-dashed outline-accent`) |
+| **Removed ghost** | transparent | 1px dashed `border-default` | `Minus` 12px + title with `line-through`; aria "Removed" | `text-tertiary` | Strikethrough means removal only |
 | **Skipped / missed** | transparent | 1px dashed `border-default` | `SkipForward` + "Skipped" | `text-tertiary` with no strikethrough | Carry-forward prompt at end of day |
-| **Deadline marker** | — | 2px horizontal line `danger-solid` (exam) / `warning-solid` (assignment) across the day column | `Flag` + "Midterm 09:00" pill | `caption 600` | Click opens assessment |
+| **Deadline marker** | — | 2px horizontal line `danger-solid` (assessment) / `warning-solid` (assignment) across the day column, 2px `bg-surface` padding above/below | `Flag` (assessment) / `ClipboardList` (assignment) + "Midterm 09:00" pill; also in the deadline strip | `caption 600` | Click opens assessment |
 
-Every block's accessible name includes type, title, course and time ("Locked study block, Chapter 12 Round 3, FIN 301, Tuesday 14:00 to 15:30"). Feasibility: a warning banner above the calendar reports shortfall in hours with the affected deadlines ("8 h short before Midterm on Thu 12 Dec") and links to the unscheduled list; never hide unscheduled work.
+Every block's accessible name includes type, title, course and time ("Locked study block, Chapter 12 Round 3, FIN 301, Tuesday 14:00 to 15:30"). Busy events that open details are `role="button"` with `tabIndex={0}`; otherwise they are not clickable. Feasibility: a warning banner above the calendar reports shortfall in hours with the affected deadlines ("8 h short before Midterm on Thu 12 Dec") and links to the unscheduled list; never hide unscheduled work.
+
+**Replan preview (v1.1):** a sticky info strip above the grid — "Previewing a new plan · 16 added · 0 moved · 0 removed — nothing changes until you apply" — plus the diff list in the inspector with **Apply changes** / Discard. Group the diff by day ("Wed 2 Dec · 8 blocks · 6 h"); show a reason only when it differs from the group default; clicking a diff row navigates the grid to that week and selects the block. The empty-plan banner and the toolbar use the same verb ("Generate plan"); the banner hides while the suggestions or preview inspector is open.
+
+**Calendar staleness:** "Calendar last synced Tue 1 Dec 8:30 p.m. — busy times may be out of date" with **Sync now** (or **Reconnect** when sign-in expired); one verb, "Sync now", everywhere.
+
+### 6.14 Source viewer (v1.1)
+
+One global viewer, opened by tutor citations, feedback source chips, materials rows and topic evidence. It is an **inline right pane**, not an overlay: mounted in `AppShell` as a flex sibling of `<main>` (`relative flex h-full shrink-0 flex-col border-l border-line bg-surface`, no shadow, width `var(--viewer-w)` default 520px, resizable 420–720px with the sidebar's separator pattern, persisted). The content column reflows, so the answer and the cited page are readable side by side — the whole point of the viewer. One-right-pane rule and auto-collapse of the sidebar: §5.1.
+
+- Header: `FileText` + document name (`title-3`), close `X`; second row: previous/next page, "Page i (1 of 5)" (display label first, index in parentheses; `aria-live="polite"` on change), zoom (Fit width default, Actual size, ⌘+ / ⌘− / ⌘0), "Extracted text" toggle (`aria-pressed`), "Open in default app" ghost icon.
+- **Cited passage strip** under the header when opened from a citation: "Cited passage · S2", the quoted text in `prose-reading text-fg-secondary`, and "Highlighted on page". The chunk's text range is highlighted in the PDF.js text layer with `bg-accent-soft` and a 2px accent outline on its first line. If the range can't be located (poor extraction), an info note says so — never silently show the page as if it matched.
+- Page canvas stays white in dark mode (never inverted), on a `bg-inset` surround. Render at `devicePixelRatio` and re-render when it changes (window moved between Retina and 1x displays) **[Mac check pending]**. Trackpad pinch (`gesturechange`) maps to viewer zoom; ⌘F searches the extracted text **[Mac check pending]**.
+- Esc closes; focus returns to the citation or chip that opened it.
+
+### 6.15 Tutor thread and citations (v1.1)
+
+- **No bubbles, both sides left-aligned** (a study log, not a chat app).
+- **User turn:** a quiet block `rounded-lg bg-inset px-4 py-3`, text `body-lg font-medium`, label row "You · 11:36 p.m." (`caption text-fg-tertiary`, `User` icon). `mt-8` before each user turn.
+- **Tutor turn:** borderless `prose-reading` serif, label row "Tutor · 11:36 p.m." + provenance chip (`Demo`), `mt-4` after its question so question + answer read as one unit.
+- **Inline citations** `[S1]` are real `<button>`s (rendered as React nodes from a citation token, not spans inside `dangerouslySetInnerHTML`): `rounded-xs bg-inset px-1 font-sans text-caption text-fg-secondary`, aria-label "Source 1: finance lecture 05, page ii", click opens the viewer at the passage. Hover/focus on `[S1]` highlights the S1 source chip and vice versa (`ring-1 ring-accent`).
+- Source chips row under the answer; "No course sources were cited in this answer." info note when there are none.
+- Header: course chip, source-policy chip (Tooltip: "Answers use only enabled course materials; anything else is refused" + link to course settings), scope (a select for a new conversation, static text once started), `Demo tutor` chip, "What will be sent". The header gets `bg-surface` and a scroll-linked bottom border so content never shows cut off beneath it.
+- Composer: textarea + Send with `⌘↵` (newline on ↵).
+- **Add to cheat sheet from an answer:** opens the inline preview directly (§6.17); no interstitial popover. The tip lives in the preview header: "Saving the whole answer. Select text first to save part of it."
+
+### 6.16 Materials list (v1.1)
+
+Row anatomy (each row `py-3`, divided by `border-subtle`):
+1. `FileText` + name (`body font-medium`) · status chip pushed right (`Ready` `CircleCheck` neutral, `Scan — needs text` warning, `Extracting 3/12 pages` with determinate progress, `Failed` danger) · overflow menu.
+2. Meta, single line, truncated: `PDF · 5 pages · 2 KB · NPV and other rules`.
+3. Controls row: Category select (sm) · **Role** small segmented control `[Examinable | Supporting]` (`role="radiogroup"`, `aria-label="Role in exam scope"`, Tooltip "Examinable: defines what questions can test · Supporting: may explain, never sets exam scope") · "Chapters" ghost button.
+
+- New imports default to **Supporting** unless the category is "Exam slides" or "Past exam"; a one-time info note explains "Mark files as Examinable to let them set exam scope." (An import sheet that asks for Category and Role is an acceptable alternative.) Making a file examinable is never a silent default.
+- Scan detection callout (warning, inside the row): what happened in numbers ("3 of 3 pages have no readable text, so they aren't used for answers or questions") + **Add text**. Only real links are accent-colored.
+- Drop target: the Materials card is hit-tested against Tauri `onDragDropEvent` positions (HTML5 drop doesn't fire with `dragDropEnabled`); while over it: `border-2 border-dashed border-accent bg-accent-soft` and "Drop to import into NPV and other rules".
+- **Topic proposals** sit in one dashed accent-soft section above confirmed topics: header "5 proposed · [Demo] — review before they count", **Reject all** / **Confirm all 5**; rows with `Check` / `X` icon buttons that have Tooltips ("Confirm topic" / "Reject topic") as well as aria-labels; "1 source" with a real plural, opening the viewer.
+
+### 6.17 Cheat sheets (v1.1)
+
+- **Width:** list and editor in the reading tier (720px, centered); filter row may span wide.
+- **Entry card:** title `title-3`, category + provenance chips (`Definition`, `Generated`, `Demo`, `Edited`, `Proposed`), body `prose-reading`, footer with topic + mastery chip. Pin is an icon toggle visible at rest (`Pin` outline / filled), `aria-pressed`, Tooltip "Pin to top" / "Unpin". Focus outline only on `:focus-visible`.
+- **Inline editing in place:** editing an existing entry opens the editor in that entry's position; a new entry opens at the top. Toolbar (B, I, H3, lists, quote, code, link, Σ formula, undo/redo) — every button has a Tooltip with its shortcut via `shortcutLabel` (Bold ⌘B, Italic ⌘I, Bulleted ⌘⇧8, Numbered ⌘⇧7, Link ⌘K, Undo ⌘Z, Redo ⌘⇧Z) and `aria-pressed` for marks; toolbar `border-b border-line-subtle`. ⌘↵ / ⌘S save. Esc cancels only when clean; when dirty, an inline "Discard changes? [Discard] [Keep editing]" row (no dialog); the same guard on route/view/course change. One editor at a time. ⌘Z inside the editor stays with the editor (stop propagation; never triggers planner undo).
+- **Inline preview from tutor/feedback:** the preview is the same EntryEditor card rendered **inline under the source answer**, replacing its "Add to cheat sheet" button while open — never a Popover containing an editor.
+- **Proposal titles** are cut at a word boundary, ≤ 60 characters, with "…", and never end in ":"; prefer a provider-supplied short title.
+- **Duplicates:** inline banner "A matching entry already exists" with **Show existing** (disclosure showing the existing entry), Cancel / Keep both / **Merge**. Merge opens the merged result in the editor for review (added parts `bg-accent-soft`) before anything is saved — never a silent overwrite of an edited entry.
+- **Question placeholder** (saved before feedback): title = the question; the blockquote repeats the question only if the title was renamed; chip `Hourglass` "Answer after you submit"; optional `caption` link "Open question in Practice →". No italic filler sentence.
+- **Reorder:** only within a single sheet with no search/filter; elsewhere "Move up/down" stay in the menu, disabled, with Tooltip "Choose a single sheet and clear search to reorder". ⌥⌘↑/↓ on a focused card; a `GripVertical` handle on the focused card only.
+- **Exam review view** is genuinely compact: `columns-2 gap-4` at ≥ 1024px content width, `break-inside-avoid`, card padding 12px 16px, body 15/24, no chips or footers; print-friendly.
+- **Formulas:** offer "Inline formula" and "Display formula" (`\dfrac`/block); the helper wraps multi-letter names (`WACC`) in `\text{}`.
+- Zero-count course pills are dimmed (`text-fg-tertiary`) but stay clickable.
+
+### 6.18 Connections (v1.1)
+
+- Settings › Connections is one section with **rows divided by `border-t border-line-subtle`** — no bordered cards inside it (§4.4).
+- **ChatGPT row copy** must not promise eligibility: "If your ChatGPT plan is eligible, StudySpace can use it for the tutor, topic suggestions, question generation and grading, with no API key or separate billing. Eligibility is checked after you sign in." Button label and asset follow OpenAI's Sign in with ChatGPT guidelines, unmodified. Never circular copy ("Available in Settings › Connections" on that page).
+- **Google Calendar, not configured:** explanation + inline client-ID setup (not a sheet: users switch to the browser for minutes and a sheet loses input). `console.cloud.google.com` is a real link opening the system browser (`ExternalLink` 12px); scopes have Copy buttons; client ID validated inline; after saving it collapses to "OAuth client 1234… · Change".
+- **Connected account row:** email (`body font-medium`) with the status line beneath ("✓ Synced just now · 11:28 p.m."); right side a ghost sm **Refresh** (`RefreshCw`) and an overflow `MoreHorizontal` with Change OAuth client…, Setup steps, separator, **Disconnect…** (destructive-ghost). Below: "Busy times from today to 8 Feb · 37 events from 1 calendar" (`caption text-fg-tertiary`).
+- **Calendars list:** one row per calendar — checkbox, name, optional "Primary" badge, a one-line policy summary on the right ("Tentative = busy · All-day ignored · Titles kept") and a `ChevronRight` disclosure (`aria-expanded`). Expanded: the three switches in an inset panel indented under the name. Collapsed by default; auto-expands the first time a calendar is enabled. Calendars that fail or lack permission show an inline caption instead of vanishing.
+- **States:** offline (one banner, "Try again"); **sign-in expired** (warning banner, `KeyRound`, "Google sign-in expired — reconnect to keep busy times up to date", body "Google ends sign-ins after 7 days while your OAuth app is in Testing mode.", primary **Reconnect**); rate-limited and provider errors with their own copy (§6.7). While OAuth is pending: "Waiting for your browser…" with Cancel.
+
+### 6.19 Backup and restore (v1.1)
+
+- "Where your data lives": path in mono (`font-normal`, `break-all`) with **Copy** and **Show in Finder / Show in Explorer**, plus the honest encryption note (FileVault / BitLocker).
+- **Back up now** opens the native save dialog (dialog plugin; NSSavePanel on macOS **[Mac check pending]**), default `Documents/StudySpace Backups/StudySpace-2026-12-01.ssbackup`, remembering the last folder. A backup written inside the data folder is not a backup. After saving: "Last backup Tue 1 Dec 11:46 p.m. · StudySpace-2026-12-01.ssbackup" + Show in Finder/Explorer; toast "Backup saved · 668 KB" (no "0 files"). `.ssbackup` is a registered extension so Finder shows the app icon.
+- **Restore** uses the native open panel (and accepts a file dropped on the card). The confirmation dialog shows a Contents table (In backup / Now) and flags loss: rows where Now > In backup get a `−2` suffix in `text-warning-fg` with `TriangleAlert` and a summary line ("You'll lose 2 cheat-sheet entries added since this backup."); uncounted values read "not counted", not "—". Destructive button names the action ("Replace current data with this backup"); a pre-restore copy is always saved first.
+- **Restore complete** dialog: no X, no Esc; "Restore complete. Reload to open the restored data."; "Previous data saved · Show in Finder/Explorer" instead of a long path; single button **Reload StudySpace**.
+
+### 6.20 Chapter rail (v1.1)
+
+Replaces the v1.0 single status chip per chapter, which reported the *worst* topic (and mapped "some mastered, some untested" to `mastered_revisit`, a level the chapter hadn't reached).
+
+- Row: number (`tnum text-fg-tertiary`) · name (truncate) · **mini distribution bar** (48×6px, radius pill, 1px gaps, segments in the `-solid` status colors in the order relearn, redo, revisit, mastered, not-tested hatched) · caption `2/5 tested` (`tnum text-fg-tertiary`). `role="img"`, aria-label "5 topics: 1 relearn, 1 redo, 3 not tested". No confirmed topics → `No topics`.
+- Backend returns per-status counts per chapter, not a single summary string. If a single chip is ever needed, it reads "Weakest: Redo", and "Mastered" only when every confirmed in-scope topic is mastered.
+- Reorder arrows appear only on the selected row and on `:focus-within`; ⌥⌘↑/↓, "Move up/down" in the row's context/overflow menu, and a `GripVertical` drag handle on the selected row.
+- The reading-state segmented control sits beside the chapter title; its explanation ("Reading progress is tracked separately from mastery.") goes under the title in `caption`, not on the same row.
+
+### 6.21 Overview and analytics rules (v1.1)
+
+- **Today's plan:** Start (secondary, `Play`) only on the **current** block — or the next upcoming one when none is current; if the timer is already running on it, "Running". Past rows show Done (`CircleCheck`) or Missed (`SkipForward`, tertiary); other rows are links to the block in the Planner (overflow: "Start timer now"). Titles wrap to 2 lines; course shown as dot + code. Header shows "6 h planned · 0 min done" once a plan exists.
+- **Suggestions:** announced once per screen. Overview: no banner — the Today's plan empty state carries "Review N suggested tasks". Planner: banner, hidden while the suggestions inspector is open.
+- **Suggested-tasks inspector:** one dashed container per assessment; chapter sub-headers with a tri-state checkbox and totals ("Ch 2 Time value of money · 2 tasks · 1 h 20 min"); rows read-only by default (checkbox · title text · minutes `tnum` · meta caption in tertiary), edited inline via title click or `Pencil`; optional filter chips by activity. Sticky footer states feasibility against capacity: "29 h 40 min of about 54 h available before Midterm (Fri 11 Dec)", or a warning ("≈ 8 h short") — before anything is added.
+- **Card grid** uses `items-start`; cards never stretch to a neighbour's height with empty space.
+- **Charts:** y-domain max = max(1 h, ceil(max value + 0.5 h)); planned shown as dashed outline bars once plans exist; a legend under every multi-series chart (course swatches, Uncategorized hatch, "Planned" dashed swatch, "Logged" filled swatch) plus a Tooltip per bar; stacked segments separated by a 1px `--bg-surface` stroke; dark-mode bars at `fillOpacity 0.85`. Uncategorized is the same hatch pattern in every chart.
+- **Learning tiles name their scope:** period-scoped tiles say so ("Questions · this week", "First independent accuracy · this week"); standing measures say "to date" ("Topic coverage · to date"). If any statuses came from manual or prior-progress entry, the caption says so ("36 of 88 assessed · 30 set manually"). Fixtures never create mastery without attempts unless labelled manual.
+- **Revision backlog buckets are mutually exclusive and sum to the total:** Overdue (more than 1 day) · Due today · Next 7 days · Later · No due date, with **Open** as a `font-medium` total row under `border-t`. Review effort is "about 60 min (10 min per item — an estimate, not a plan)".
+- **Revision table:** headers "First indep." / "Latest indep." with Tooltip "Independent attempts only; assisted attempts are excluded"; N/A cells Tooltip "No independent attempt yet"; item titles sans `body font-medium line-clamp-2` (serif is for the practice prompt only) with chips inline after the meta line; sparkline `role="img"` with aria-label "Independent scores: 75%, then 0%" and visible points; "No due date" rather than "Any time"; summary counts must match the rows.
+- **Practice tab:** "What will be sent" once per page (next to the demo banner), not per row. Rows without questions show only "Generate questions"; rows with questions show Start/Resume, with "More questions" in the overflow.
+- **Example course:** banner "Example course — figures here come from the synthetic example course and are kept out of your overall analytics." with a ghost "Remove example course"; empty subtitle lines (no semester/professor) are hidden; zero-count legend chips dimmed (`opacity-60`).
 
 ---
 
@@ -1028,7 +1237,8 @@ Every block's accessible name includes type, title, course and time ("Locked stu
 
 - **lucide-react only.** Default size 16px in UI, 14px in dense rows/meters, 12px in chips, 20px in empty-state tiles, 18px in lg buttons. Stroke width **1.75** at 16px+, **2** at 12–14px. Color inherits `currentColor`; icons are `text-secondary` by default, `text-tertiary` in metadata, semantic color only when they carry status.
 - Icons are always paired with a text label except in toolbars and icon buttons, which then require an `aria-label` and tooltip.
-- Fixed semantic mapping (do not reuse these icons for other meanings): `CircleDashed` not tested · `BookOpen` relearn / reading · `RotateCw` redo / retest · `CalendarCheck` mastered-revisit · `BadgeCheck` mastered · `Flag` revision flag / deadline · `NotebookPen` cheat sheet · `Lock` locked · `TriangleAlert` warning/conflict · `OctagonAlert` error/danger · `Bot` AI-generated · `FlaskConical` demo · `Timer` timer · `FileText` source.
+- Fixed semantic mapping (do not reuse these icons for other meanings): `CircleDashed` not tested · `BookOpen` relearn / reading · `RotateCw` redo / retest · `CalendarCheck` mastered-revisit · `BadgeCheck` mastered · `Flag` revision flag / assessment deadline · `ClipboardList` assignment deadline · `NotebookPen` cheat sheet · `Lock` locked · `TriangleAlert` warning/conflict · `OctagonAlert` error/danger · `Bot` AI-generated · `FlaskConical` demo · `Timer` timer · `Play` running timer only · `FileText` source.
+- v1.1 additions: `Unplug` not connected · `KeyRound` sign-in expired · `Circle` not started · `Hourglass` in progress · `CircleCheck` done · `LifeBuoy` assisted / assisted only · `MoveRight` moved-from ghost · `Minus` removed ghost · `ChevronsUpDown` select trigger · `ExternalLink` opens the browser · `GripVertical` reorder handle. The practice button carries no icon (a `MessageCircleQuestion` beside the help `CircleHelp` read as two "?" buttons).
 - Course identity is a colored dot and the course code — **no emoji, no per-course icons, no generated thumbnails** (this is our deliberate departure from NotebookLM's emoji cards).
 - **No illustrations.** No stock art, no 3D blobs, no mascots, no AI-generated imagery. Empty states use the single lucide icon in an inset tile (6.7). The calm comes from type and space, not pictures.
 - **No AI sparkle iconography** (`Sparkles`, `WandSparkles`) — AI features are labeled by what they do ("Generate questions", "Grade answer") with ordinary verbs and the `Bot` provenance chip.
@@ -1050,12 +1260,22 @@ Every block's accessible name includes type, title, course and time ("Locked stu
 10. No uppercase letter-spaced section labels, no text below 11px, no weights above 600, no centered body paragraphs longer than two lines.
 11. No raw ISO timestamps, UUIDs or error codes as primary text (correlation IDs go behind "Copy details").
 12. No layout shift from live data (timer, sync status, counters) — reserve width with tabular numerals.
+13. No bordered cards inside bordered cards; no more than two container levels.
+14. No rich-text editor inside a Popover or Dialog; no form controls that lose input on outside click.
+15. No filled primary buttons in the window toolbar; no rows of identical disabled buttons.
+16. No per-row repetition of page-level information ("What will be sent", Demo chips, "Scheduled remaining work", course chips when every row has the same course).
+17. No `color-mix()` or opacity modifiers on token colors while the macOS minimum is 12; no bare translucent tints as backgrounds.
+18. No dates shown only in a source time zone, no `0 min` for non-zero time, no decimal hours or `1h14m` in copy, no `item(s)`.
+19. No colour-only distinctions for deadline types, ghosts or selection; no strikethrough except for removal.
+20. No promises the app can't verify ("Use your ChatGPT Plus plan") and no advice that's wrong in the current mode.
 
 ---
 
 ## 9. Key screen sketches
 
 Wireframes are structural (not to scale). `[Icon]` = lucide icon, `( )` = chip, `[ Button ]` = button, `===--` = meter.
+
+v1.1 note: these v1.0 sketches still show the layout intent. Where they conflict with §5–§6 — e.g. the single chapter status chips in 9.3 (now distribution bars, §6.20), the proposed-block legend in 9.6 (now dashed in the course color, §6.13), the timer history's Running label in 9.5 (now a chip, §6.12) — the component specs win.
 
 ### 9.1 Overview dashboard (wide, 1200px)
 
@@ -1253,3 +1473,29 @@ Clicking a block opens the right-side inspector (400px, no scrim): task, course,
 8. Empty, loading, error and offline states designed — not blank panels.
 9. Correct width tier (reading 720 / form 640 / wide 1200 / fluid) and density respected.
 10. macOS overlay title bar spacing and Windows native title bar both verified (screenshots of both).
+11. Dates and times through the shared formatter, in the user's zone first (§3.4); durations in the one prose format; real plurals.
+12. Statuses name their level where ambiguous (question vs topic); tiles name their time scope; counts on one screen reconcile with each other.
+13. At most one right pane, inline; toasts never over it; errors about the inspected object shown in the inspector.
+14. No nested bordered cards; no editor in a popover; no primary in the toolbar; page-level info not repeated per row.
+15. Shortcut labels from `shortcutLabel()`; Mac-specific behaviour either verified on a real Mac or listed under §10.1.
+
+### 10.1 Real-Mac verification (v1.1)
+
+Everything below is implemented and checked on Windows 11 builds only; Windows cannot validate macOS behaviour (spec §18). Each item needs a screenshot or note from a real Mac (Apple Silicon first) before macOS release readiness is claimed; record the result and date here.
+
+| Area | Section | What to verify | Status |
+|---|---|---|---|
+| Traffic lights | §5.2 | `trafficLightPosition {18, 19}` centres the lights on the 52px toolbar / sidebar `PanelLeft`; 78px inset clears them with the sidebar collapsed | Pending |
+| Window drag & zoom | §5.1 | Dragging by toolbar and title text; double-click follows the system "zoom/minimize" preference | Pending |
+| Vibrancy | §5.2 | Not adopted (opaque sidebar). Only revisit with an ADR, no `macOSPrivateApi`, and contrast checks over light and dark wallpapers | Not adopted |
+| Native theme | §5.2 | `setTheme` drives title bar, select menus, scrollbars, context menus; no white flash on launch in dark mode | Pending |
+| Native menus | §5.2 | App menu (Settings… ⌘,, Quit ⌘Q), Edit (⌘C/⌘V/⌘A in all fields), View, Go, Study, Window; items reach the frontend | Pending |
+| Close / quit | §5.2 | Red button and ⌘W hide without prompting; Dock click reopens; ⌘Q with a running timer asks once (Cancel / Pause & Quit / Quit) | Pending |
+| Menu-bar extra | §6.12 | Template icon (and paused variant) adapts to light/dark/tinted menu bars; `H:MM` title updates from Rust while the window is hidden; no neighbour jitter | Pending |
+| WKWebView controls | §6.4 | `appearance-none` selects with `ChevronsUpDown`; search fields; checkboxes on macOS 12 WebKit; segmented Date/Time fields | Pending |
+| Text substitutions | §6.4, §6.17 | Smart quotes/dashes/autocorrect off in LaTeX, code, client-ID and calculation fields; on in prose | Pending |
+| Gestures & PDF | §6.14 | Pinch-zoom in the viewer; Retina re-render on display change; ⌘F searches extracted text | Pending |
+| Drag in planner | §6.13 | No text selection or native drag image during block drag | Pending |
+| Save/open panels | §6.19 | NSSavePanel/NSOpenPanel for backups; `.ssbackup` shows the app icon in Finder | Pending |
+| OAuth return | §5.2, §6.18 | App comes to the front after the loopback redirect | Pending |
+| Keyboard labels | §5.2 | ⌘/⌥/⇧ glyphs everywhere; ⌘↵ works inside textareas | Pending |

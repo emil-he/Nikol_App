@@ -247,7 +247,6 @@
     --accent-soft-border: #2F4370;
     --focus: #7FA3F5;
     --focus-halo: rgba(127, 163, 245, 0.45);
-  --focus-halo: rgba(127, 163, 245, 0.45);
 
     --status-not-tested-fg: #B3AEA5;  --status-not-tested-bg: #262624;  --status-not-tested-border: #4A4844;  --status-not-tested-solid: #6B675F;
     --status-relearn-fg: #FF9E94;     --status-relearn-bg: #3A1F1C;     --status-relearn-border: #6E302A;     --status-relearn-solid: #F07A6E;

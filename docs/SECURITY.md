@@ -99,6 +99,14 @@ builds blank (only `tauri dev` had been exercised before). It is now `false`. Mi
 restrictive CSP with no remote scripts, no `eval`, least-privilege capabilities, typed IPC with backend
 validation, and untrusted content rendered as text or sanitized HTML. `src/boot-error.ts` now renders a
 readable startup error instead of a blank window if the app fails to load.
+## 10. Phase 7 controls (cheat sheets, backup/restore)
+
+- **Rich text sanitization (defence in depth).** Cheat-sheet HTML is sanitized on every write by `domain/rich_text.rs` (own allowlist tokenizer; no sanitizer crate is approved): allowed tags `p br strong b em i u s code pre blockquote ul ol li h2 h3 h4 a span div hr`; attributes only `a[href]` (http/https/mailto after stripping control/whitespace characters and decoding entities) and math `data-type`/`data-latex` on `span`/`div`; `script style iframe object embed svg math template noscript textarea …` are dropped *with their content*; unknown tags are dropped but their text kept and escaped; attribute values are re-escaped; output is re-balanced. Tests cover script/on*/`javascript:` (incl. entity-obfuscated)/`data:`/svg/iframe/attribute break-out. The renderer sanitizes again with a private DOMPurify instance (same allowlist) and renders math with KaTeX (`trust: false`).
+- **Placeholder entries never leak answers.** Drafts are built server-side; a question-only placeholder contains just the question text. Saving an answer-bearing entry (`correct_answer`) for a question is refused unless the answer was revealed (attempt becomes assisted) or an attempt was submitted.
+- **CSP `style-src` injection disabled** (`app.security.dangerousDisableAssetCspModification: ["style-src"]`). Tauri otherwise appends hashes for inline `<style>` blocks (index.html has one to prevent the launch flash); a hash makes browsers ignore `'unsafe-inline'`, which silently blocked `style` attributes inserted via `innerHTML` — KaTeX positions fractions/sub-scripts that way, so all math rendered as overlapping glyphs. Script injection protection (`script-src` nonces/hashes) is untouched. Exposure is unchanged: `style-src 'unsafe-inline'` was already the intended policy, and both sanitizers (Rust allowlist and DOMPurify) strip `style` attributes from any user- or model-supplied HTML.
+- **Markdown export** escapes Markdown syntax in text and link targets; files are written to the user-chosen path via temp file + rename.
+- **Backups contain no credentials** (see DATABASE_SCHEMA §5). **Restore** treats the archive as untrusted: allowlisted names, zip-slip and link rejection, size limits, manifest SHA-256 verification, SQLite integrity check, schema-version guard, explicit two-step confirmation, pre-restore copy and rollback.
+
 ## 9. Phase 5 controls (documents and AI)
 
 | Threat | Control | Where |

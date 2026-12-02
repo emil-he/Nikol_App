@@ -1,6 +1,5 @@
 import { createHashRouter, Navigate } from "react-router-dom";
 import { AppShell } from "./shell/AppShell";
-import { Interim } from "./Interim";
 import { Overview } from "@/features/dashboard/Overview";
 import { CourseLibrary } from "@/features/courses/CourseLibrary";
 import { CourseWorkspace } from "@/features/courses/CourseWorkspace";
@@ -12,6 +11,7 @@ import { AssignmentsPage } from "@/features/planner/AssignmentsPage";
 import { RevisionView } from "@/features/revision/RevisionView";
 import { PracticeScreen } from "@/features/practice/PracticeScreen";
 import { useApp } from "./appStore";
+import { CheatSheetsPage } from "@/features/cheatsheets/CheatSheetsPage";
 
 function Landing() {
   const landing = useApp((s) => s.settings?.landingPage);
@@ -33,7 +33,7 @@ export const router = createHashRouter([
       { path: "/analytics", element: <AnalyticsPage /> },
       { path: "/revision", element: <RevisionView /> },
       { path: "/practice/:roundId", element: <PracticeScreen /> },
-      { path: "/cheatsheets", element: <Interim title="Cheat Sheets" /> },
+      { path: "/cheatsheets", element: <CheatSheetsPage /> },
       { path: "/settings", element: <SettingsPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],

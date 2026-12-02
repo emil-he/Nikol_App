@@ -120,6 +120,27 @@ impl Db {
         guard.backup(rusqlite::MAIN_DB, target, None)?;
         Ok(())
     }
+
+    /// Replace the entire live database with the contents of `source` (restore).
+    ///
+    /// Uses the SQLite online-backup API in the restore direction while holding
+    /// the connection mutex, so no other command observes a half-restored state.
+    /// SQLite writes the destination inside one write transaction that commits
+    /// only when the copy completes; a failure leaves the previous contents.
+    /// `source` must already be migrated to this app's schema.
+    pub fn replace_from(&self, source: &Path) -> AppResult<()> {
+        let mut guard = self.lock();
+        guard
+            .restore(rusqlite::MAIN_DB, source, None::<fn(rusqlite::backup::Progress)>)
+            .map_err(|e| AppError::storage(format!("Restoring the database failed: {e}")))?;
+        // Re-apply connection settings; the restored file carries its own pragmas.
+        configure(&guard)?;
+        let v: i64 = guard.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if v != latest_schema_version() {
+            return Err(AppError::storage(format!("Restored database has schema {v}, expected {}.", latest_schema_version())));
+        }
+        Ok(())
+    }
 }
 
 fn configure(conn: &Connection) -> AppResult<()> {

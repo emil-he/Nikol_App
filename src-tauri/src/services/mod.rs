@@ -1,9 +1,13 @@
+#[cfg(test)]
+mod practice_tests;
 pub mod ai_connection;
 pub mod ai_context;
 pub mod assessments;
 pub mod assignments;
 pub mod availability;
+pub mod backup;
 pub mod calendar_sync;
+pub mod cheatsheets;
 pub mod courses;
 pub mod dashboard;
 pub mod documents;
@@ -20,5 +24,3 @@ pub mod tasks;
 pub mod time_analytics;
 pub mod timer;
 pub mod tutor;
-#[cfg(test)]
-mod practice_tests;

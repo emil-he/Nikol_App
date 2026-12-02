@@ -1,11 +1,12 @@
 pub mod ai_contracts;
 pub mod availability;
-pub mod chunking;
 pub mod busy;
+pub mod chunking;
 pub mod clock;
 pub mod fts;
 pub mod intervals;
 pub mod mastery;
+pub mod rich_text;
 pub mod scheduler;
 pub mod time;
 pub mod timer;

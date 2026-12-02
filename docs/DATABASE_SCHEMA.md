@@ -137,7 +137,14 @@
 | 1 | `0001_initial.sql` | Full baseline schema |
 | 2 | `0002_planning.sql` | `assignment_milestone`; planning indexes on `study_task(assessment_id)`, `study_task(assignment_id)`, `plan_version(status, generated_at)` (Phase 3) |
 
-## 5. Backup and restore (planned, Phase 7/9)
+## 5. Backup and restore (implemented, Phase 7 — `services/backup.rs`, ADR-0012)
 
-- **Backup:** SQLite backup API snapshot (never a raw copy of a live WAL database) + `files/` + a manifest of file hashes, zipped. **Excludes credentials** (they are only in the OS vault).
-- **Restore:** extract to staging → validate schema version and file hashes → back up the current workspace → atomic replace → restart. Never overwrites without explicit confirmation. Restored installs require re-connecting ChatGPT/Google.
+**Archive** (`*.studyspace-backup.zip`): `db.sqlite3` (SQLite backup-API snapshot, never a raw copy of a live WAL file), every file under `files/`, and `manifest.json` = `{format: "studyspace-backup", formatVersion: 1, appVersion, schemaVersion, createdAt, files: [{path, size, sha256}]}`.
+
+**Credential exclusion.** The OS keychain is never read. In the snapshot (before zipping, then `VACUUM` so freed pages can't retain old values): `ai_connection` reset to `not_connected` (subject, email, scopes, issued client id and host id cleared), `calendar_account.vault_ref = ''` + `needs_reauth`, `sync_state.sync_token = NULL`, `request_journal` emptied. A restored install must reconnect ChatGPT and Google (tested: no token or vault reference appears in the archive bytes).
+
+**Restore** (two commands; the second needs the token from the first = explicit user confirmation):
+1. `backup_inspect` — extract into `<data>/restore-staging/<token>/` with: allowlisted entry names only (`manifest.json`, `db.sqlite3`, `files/…`), zip-slip rejection (absolute, drive, `\`, `.`/`..`, empty segments), no links, declared-vs-actual size check, 20 GiB / 200k-entry limits; every file must be listed in the manifest with a matching size + SHA-256 and nothing unlisted may exist; the staged DB must open read-only, pass `PRAGMA integrity_check`, and have `user_version` ≤ this app's schema (newer → refused).
+2. `backup_restore` — refused while a timer session is active; migrate the staged DB; copy the current DB (backup API) and `files/` to `backups/pre-restore-<ts>-<token>/`; swap the DB with `Db::replace_from` (SQLite backup API in the restore direction under the connection mutex — one write transaction, a failure leaves the old contents); swap `files/` by rename within the data volume; any failure after the DB swap restores the pre-restore copy (T28 tests inject failures after each step). The window reloads afterwards; planning revision is bumped.
+
+`app_meta.last_backup_at` records the last successful backup (shown in Settings › Data).

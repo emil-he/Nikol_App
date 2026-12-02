@@ -23,6 +23,7 @@ import { openSource } from "@/features/documents/sourceViewer";
 import { ContextDisclosure } from "@/features/documents/ContextDisclosure";
 import { PlanWelcome } from "@/features/connections/ChatGptCard";
 import { useAiStatus } from "@/features/connections/useAiStatus";
+import { AddToCheatSheetButton } from "@/features/cheatsheets/AddToCheatSheet";
 
 const POLICY_CHIP = {
   strict: { Icon: ShieldCheck, label: "Strict sources", help: "Answers use only this course's enabled materials; anything they don't cover is declined. Change it in course Settings." },
@@ -32,18 +33,13 @@ const POLICY_CHIP = {
 
 export interface TutorTabProps {
   course: Course;
-  /**
-   * Phase 7 hook: when provided, assistant messages offer "Add to cheat sheet"
-   * for the selected text (or the whole answer). Not rendered until wired.
-   */
-  onAddToCheatSheet?: (text: string, message: Message) => void;
 }
 
 function timeLabel(ms: number) {
   return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(ms));
 }
 
-function AssistantBody({ m, onAddToCheatSheet }: { m: Message; onAddToCheatSheet?: TutorTabProps["onAddToCheatSheet"] }) {
+function AssistantBody({ m, courseId }: { m: Message; courseId: string }) {
   const system = m.provider === "system";
   const [active, setActive] = React.useState<string | null>(null);
   const bodyRef = React.useRef<HTMLDivElement>(null);
@@ -125,18 +121,9 @@ function AssistantBody({ m, onAddToCheatSheet }: { m: Message; onAddToCheatSheet
       {m.state === "complete" && !system && m.content && m.sources.length === 0 && !m.isDemo && (
         <InlineNote tone="info" className="mt-2">No course sources were cited in this answer.</InlineNote>
       )}
-      {onAddToCheatSheet && m.state === "complete" && !system && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="mt-2"
-          onClick={() => {
-            const sel = window.getSelection()?.toString().trim();
-            onAddToCheatSheet(sel || m.content, m);
-          }}
-        >
-          Add to cheat sheet
-        </Button>
+      {m.state === "complete" && !system && m.content && (
+        // Phase 7: saves the selected text (or the whole answer) after an editable preview.
+        <AddToCheatSheetButton className="mt-2" previewPlacement="inline" source={{ kind: "chat", courseId, messageId: m.id, text: m.content }} />
       )}
     </div>
   );
@@ -147,7 +134,7 @@ function AssistantBody({ m, onAddToCheatSheet }: { m: Message; onAddToCheatSheet
  * Questions are quiet inset blocks; answers are borderless serif. Each
  * question starts a new unit (larger gap before it).
  */
-function MessageRow({ m, onAddToCheatSheet }: { m: Message; onAddToCheatSheet?: TutorTabProps["onAddToCheatSheet"] }) {
+function MessageRow({ m, courseId }: { m: Message; courseId: string }) {
   if (m.role === "user") {
     return (
       <li className="mt-8 flex gap-3 first:mt-0">
@@ -168,7 +155,7 @@ function MessageRow({ m, onAddToCheatSheet }: { m: Message; onAddToCheatSheet?: 
       <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-pill border border-line bg-surface">
         <Bot className="size-3.5 text-fg-secondary" aria-hidden />
       </div>
-      <AssistantBody m={m} onAddToCheatSheet={onAddToCheatSheet} />
+      <AssistantBody m={m} courseId={courseId} />
     </li>
   );
 }
@@ -207,7 +194,7 @@ function errorBanner(e: IpcError, retry: () => void, reconnect: () => void) {
   }
 }
 
-export function TutorTab({ course, onAddToCheatSheet }: TutorTabProps) {
+export function TutorTab({ course }: TutorTabProps) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const ai = useAiStatus();
@@ -434,12 +421,12 @@ export function TutorTab({ course, onAddToCheatSheet }: TutorTabProps) {
             )}
             <ul className="flex flex-col">
               {shown.map((m) => (
-                <MessageRow key={m.id} m={m} onAddToCheatSheet={onAddToCheatSheet} />
+                <MessageRow key={m.id} m={m} courseId={course.id} />
               ))}
               {pending && (
                 <>
                   {!shown.some((m) => m.role === "user" && m.content === pending.text && m.createdAt > Date.now() - 60_000) && (
-                    <MessageRow m={{ id: "pending-user", conversationId: "", role: "user", content: pending.text, state: "complete", sources: [], provider: null, model: null, isDemo: false, errorCode: null, createdAt: Date.now() }} />
+                    <MessageRow m={{ id: "pending-user", conversationId: "", role: "user", content: pending.text, state: "complete", sources: [], provider: null, model: null, isDemo: false, errorCode: null, createdAt: Date.now() }} courseId={course.id} />
                   )}
                   <li className="mt-4 flex gap-3" aria-live="polite" aria-busy="true">
                     <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-pill border border-line bg-surface">

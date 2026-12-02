@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod availability;
 pub mod calendar;
+pub mod cheatsheets;
 pub mod core;
 pub mod courses;
 pub mod documents;

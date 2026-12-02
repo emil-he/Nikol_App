@@ -274,16 +274,23 @@ export function SettingsPage() {
           <Card id="settings-timer">
             <CardHeader title="Timer" />
             <div className="flex flex-col gap-4 p-5">
-              <Field label="When you close the window while a timer is running">
-                <Select
-                  value={p.timer.closeToTray === null ? "ask" : p.timer.closeToTray ? "tray" : "quit"}
-                  onChange={(e) => setPrefs((x) => ({ ...x, timer: { ...x.timer, closeToTray: e.target.value === "ask" ? null : e.target.value === "tray" } }))}
-                >
-                  <option value="ask">Ask me</option>
-                  <option value="tray">Keep running in the menu bar</option>
-                  <option value="quit">Quit StudySpace (the timer is saved and can be recovered)</option>
-                </Select>
-              </Field>
+              {boot.platform === "macos" ? (
+                <p className="text-callout text-fg-secondary">
+                  Closing the window keeps StudySpace and any running timer in the menu bar. Quitting with ⌘Q while a timer runs asks you first; the
+                  timer is saved either way and can be recovered.
+                </p>
+              ) : (
+                <Field label="When you close the window while a timer is running">
+                  <Select
+                    value={p.timer.closeToTray === null ? "ask" : p.timer.closeToTray ? "tray" : "quit"}
+                    onChange={(e) => setPrefs((x) => ({ ...x, timer: { ...x.timer, closeToTray: e.target.value === "ask" ? null : e.target.value === "tray" } }))}
+                  >
+                    <option value="ask">Ask me</option>
+                    <option value="tray">Keep running in the system tray</option>
+                    <option value="quit">Quit StudySpace (the timer is saved and can be recovered)</option>
+                  </Select>
+                </Field>
+              )}
             </div>
           </Card>
 

@@ -135,3 +135,20 @@ All long operations must be cancellable and leave state recoverable.
 - `platform::files::resolve_managed` rejects absolute paths and any non-`Normal` component (`..`, root, prefix) — unit-tested.
 - Files are removed only after the DB transaction that dereferences them commits.
 - App data dir comes from Tauri (`app_data_dir()`), never hardcoded.
+
+## 11. Planning (Phase 3)
+
+```text
+features/planner/*  --IPC (src/lib/ipc/planner.ts)-->  commands/planner.rs
+        services/{assessments,assignments,tasks}.rs   CRUD, integrity, planning_revision::bump
+        services/planner.rs  load_input(DB) --> domain/scheduler::plan (pure) --> PlanResult
+                 ^ domain/availability::expand (rules -> UTC, DST-safe)
+                 ^ busy_from_events (calendar_event cache, filled by Phase 4)
+        plan_version (preview -> applied | discarded | superseded | undone) + schedule_block
+```
+
+- **Purity boundary:** `domain/scheduler.rs`, `domain/intervals.rs` and `domain/availability.rs` take plain data (UTC ms, rules, blocks, tasks). They never read the clock or the DB, so they are deterministic and unit-tested in isolation.
+- **Plan lifecycle:** a preview stores the proposal, diff and diagnostics with the `planning_revision` it was computed from. Apply rejects stale previews and is idempotent. Undo restores the prior future blocks that are still valid and reports the rest. Details: `SCHEDULING_ENGINE.md` §8 and §11.
+- **Assessments → tasks:** each assessment with a final-review buffer owns one system `final_review` task, kept in sync on save.
+- **Planner UI:** a custom grid (ADR-0005) in `WeekGrid.tsx`, with pure layout helpers in `geometry.ts` and settings-time-zone conversions in `zoned.ts` (DST parity with `domain/time.rs`). Month and agenda views live in `PlannerViews.tsx`. `PlannerInspector.tsx` holds the inspector panels: block details, preview diff, feasibility, new block, end-of-day review.
+- **Timer hook:** the planner's *Start timer* button calls the `timer_start` command by name (`{ input: { title, courseId, taskId, plannedBlockId, activity } }`). It hides itself if the command is absent. The argument shape must be reconciled with Phase 2's command at merge.

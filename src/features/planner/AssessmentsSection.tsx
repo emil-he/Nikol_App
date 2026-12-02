@@ -14,7 +14,7 @@ import { qk } from "@/lib/query";
 import { minutesToHHMM, plural } from "@/lib/format";
 import { plannerApi, planKeys, type Assessment, type AssessmentInput, type AssessmentKind } from "@/lib/ipc/planner";
 import type { Course } from "@/lib/ipc/types";
-import { DateTimeInput, dueLabel, errMsg, useInvalidatePlanning } from "./shared";
+import { DatePicker, DateTimeInput, dueLabel, errMsg, useInvalidatePlanning } from "./shared";
 import { dateKey } from "./zoned";
 
 const KIND_LABELS: Record<AssessmentKind, string> = {
@@ -102,7 +102,8 @@ export function AssessmentsSection({ course }: { course: Course }) {
                   <CalendarClock className="size-4 shrink-0 text-fg-tertiary" aria-hidden />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-body font-medium text-fg">
-                      {a.title} <span className="font-normal text-fg-tertiary">· {KIND_LABELS[a.kind]}</span>
+                      {a.title}
+                      {a.title.trim().toLowerCase() !== KIND_LABELS[a.kind].toLowerCase() && <span className="font-normal text-fg-tertiary"> · {KIND_LABELS[a.kind]}</span>}
                     </p>
                     <p className="text-caption font-normal text-fg-secondary">
                       {dueLabel(a.dueAt, a.dateOnly, a.cutoffMinute, tz, a.timezone)}
@@ -111,7 +112,7 @@ export function AssessmentsSection({ course }: { course: Course }) {
                       {a.finalReviewMinutes > 0 && ` · final review ${Math.floor(a.finalReviewMinutes / 60)} h ${String(a.finalReviewMinutes % 60).padStart(2, "0")} min`}
                     </p>
                   </div>
-                  {a.weight !== null && <Badge>{a.weight}%</Badge>}
+                  {a.weight !== null && <Badge>Weight {a.weight}%</Badge>}
                   {a.status !== "upcoming" && <Badge>{a.status === "done" ? (a.score !== null ? `Done · ${a.score}${a.maxScore ? ` / ${a.maxScore}` : ""}` : "Done") : "Cancelled"}</Badge>}
                   <Menu>
                     <MenuTrigger asChild>
@@ -217,9 +218,9 @@ function AssessmentForm({
             ]}
           />
           {f.dateOnly ? (
-            <Input type="date" aria-label="Due date" className="w-44 tabular-nums" value={f.dueDate ?? ""} onChange={(e) => set({ dueDate: e.target.value || null })} />
+            <DatePicker label="Due date" value={f.dueDate ?? null} onChange={(k) => set({ dueDate: k })} className="w-48" />
           ) : (
-            <DateTimeInput value={f.dueAt ?? null} onChange={(ms) => set({ dueAt: ms })} tz={f.timezone ?? tz} className="w-56" />
+            <DateTimeInput value={f.dueAt ?? null} onChange={(ms) => set({ dueAt: ms })} tz={f.timezone ?? tz} className="w-72" />
           )}
         </div>
       </Field>
@@ -262,6 +263,7 @@ function AssessmentForm({
       )}
       <Field label="Scope">
         <Segmented
+          className="self-start"
           label="Scope"
           value={f.scopeAll ? "all" : "some"}
           onChange={(v) => set({ scopeAll: v === "all" })}

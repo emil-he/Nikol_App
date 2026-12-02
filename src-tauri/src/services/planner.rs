@@ -645,11 +645,23 @@ pub fn preview(db: &Db, clock: &dyn Clock, trigger: &str) -> AppResult<PlanPrevi
         tx.execute("UPDATE plan_version SET status = 'discarded' WHERE status = 'preview'", [])?;
         let loaded = load_input(tx, now)?;
         let result = scheduler::plan(&loaded.input).map_err(map_plan_err)?;
+        let old = current_replannable(tx, now)?;
+        // A re-created block identical to an existing one (same task and times) is the same
+        // block: keep it, so the diff shows no fake "move" and apply keeps its row.
+        let mut claimed: std::collections::BTreeSet<String> =
+            result.blocks.iter().filter_map(|b| b.preserved_from.clone()).collect();
         let proposal: Vec<ProposedBlock> = result
             .blocks
             .iter()
             .map(|b| {
                 let (code, color) = loaded.course_meta.get(&b.course_id).cloned().unwrap_or_default();
+                let preserved_from = b.preserved_from.clone().or_else(|| {
+                    let same = old.iter().find(|o| {
+                        !claimed.contains(&o.id) && o.task_id.as_deref() == Some(b.task_id.as_str()) && o.start == b.start && o.end == b.end
+                    })?;
+                    claimed.insert(same.id.clone());
+                    Some(same.id.clone())
+                });
                 ProposedBlock {
                     task_id: b.task_id.clone(),
                     course_id: b.course_id.clone(),
@@ -658,11 +670,10 @@ pub fn preview(db: &Db, clock: &dyn Clock, trigger: &str) -> AppResult<PlanPrevi
                     title: b.title.clone(),
                     start: b.start,
                     end: b.end,
-                    preserved_from: b.preserved_from.clone(),
+                    preserved_from,
                 }
             })
             .collect();
-        let old = current_replannable(tx, now)?;
         let diff = compute_diff(&old, &proposal, &loaded);
         let revision = planning_revision::current(tx)?;
         let parent = latest_applied(tx)?.map(|p| p.0);
@@ -1006,22 +1017,29 @@ fn check_slot(c: &Connection, now: i64, start: i64, end: i64, exclude: Option<&s
     let tz = parse_tz(&tz_name)?;
     let (rules, exceptions) = load_rules(c)?;
     let ex = availability::expand(&rules, &exceptions, tz, start - MS_PER_DAY, end + MS_PER_DAY);
+    // Name each overlap with its local time so identical titles stay unambiguous.
+    let when = |s: i64, e: i64| -> String {
+        let f = |ms: i64| chrono::DateTime::from_timestamp_millis(ms).unwrap_or_default().with_timezone(&tz);
+        format!("{} {}–{}", f(s).format("%a"), f(s).format("%H:%M"), f(e).format("%H:%M"))
+    };
     let mut hits: Vec<String> = Vec::new();
     for l in &ex.protected_labeled {
         if iv::overlaps((start, end), (l.start, l.end)) {
-            hits.push(if l.label.is_empty() { l.kind.replace('_', " ") } else { l.label.clone() });
+            let name = if l.label.is_empty() { l.kind.replace('_', " ") } else { l.label.clone() };
+            hits.push(format!("{name} ({})", when(l.start, l.end)));
         }
     }
     for (b, _, _) in load_events(c, start - MS_PER_DAY, end + MS_PER_DAY, tz)? {
         if iv::overlaps((start, end), (b.start, b.end)) {
-            hits.push(b.label);
+            hits.push(format!("{} ({})", b.label, when(b.start, b.end)));
         }
     }
     let mut st = c.prepare(
-        "SELECT id, title FROM schedule_block WHERE state IN ('planned','in_progress','completed') AND end_at > ?1 AND start_at < ?2 AND (?3 IS NULL OR id <> ?3)",
+        "SELECT title, start_at, end_at FROM schedule_block WHERE state IN ('planned','in_progress','completed') AND end_at > ?1 AND start_at < ?2 AND (?3 IS NULL OR id <> ?3)",
     )?;
-    for row in st.query_map(params![start, end, exclude], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
-        hits.push(row?.1);
+    for row in st.query_map(params![start, end, exclude], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)))? {
+        let (t, s, e) = row?;
+        hits.push(format!("another block “{t}” ({})", when(s, e)));
     }
     if !hits.is_empty() {
         hits.sort();
@@ -1298,6 +1316,25 @@ mod tests {
         let p3 = preview(&db, &clock, "manual").unwrap();
         assert_eq!(p3.diff.unchanged as usize, a1.proposal.len());
         assert_eq!(p3.diff.added + p3.diff.removed + p3.diff.moved, 0);
+    }
+
+    #[test]
+    fn identical_reallocation_of_dependent_tasks_is_not_reported_as_moved() {
+        let (db, clock, course) = env();
+        let mut a = task_input("Research three cases", vec![]);
+        a.estimate_s = 2 * 3600;
+        let a = tasks::save(&db, &clock, None, &course, a).unwrap();
+        let mut b = task_input("First draft", vec![a.id.clone()]);
+        b.estimate_s = 3 * 3600;
+        tasks::save(&db, &clock, None, &course, b).unwrap();
+        let p = preview(&db, &clock, "manual").unwrap();
+        apply(&db, &clock, &p.plan_id).unwrap();
+        let p2 = preview(&db, &clock, "manual").unwrap();
+        assert_eq!(p2.diff.added + p2.diff.removed + p2.diff.moved, 0, "{:?}", p2.diff.entries);
+        let a2 = apply(&db, &clock, &p2.plan_id).unwrap();
+        let superseded: i64 = db.with(|c| Ok(c.query_row("SELECT count(*) FROM schedule_block WHERE state='superseded'", [], |r| r.get(0))?)).unwrap();
+        assert_eq!(superseded, 0);
+        assert_eq!(a2.diff.unchanged as usize, a2.proposal.len());
     }
 
     #[test]

@@ -15,7 +15,7 @@ import { qk } from "@/lib/query";
 import { formatDuration, relativeDays } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
 import { plannerApi, planKeys, type Assignment, type AssignmentInput, type WorkStatus } from "@/lib/ipc/planner";
-import { DateTimeInput, DurationInput, WorkStatusChip, WORK_STATUS, dueLabel, errMsg, useInvalidatePlanning } from "./shared";
+import { DatePicker, DateTimeInput, DueText, DurationInput, WorkStatusChip, WORK_STATUS, errMsg, useInvalidatePlanning } from "./shared";
 import { TaskList } from "./TaskEditor";
 import { ProposeTasksSlot } from "./ProposeTasksSlot";
 import { addDays, dateKey, dayStart, weekStartKey } from "./zoned";
@@ -175,7 +175,7 @@ function AssignmentCard({ a, now, defaultOpen }: { a: Assignment; now: number; d
         <div className="min-w-0 flex-1">
           <p className="truncate text-body font-medium text-fg">{a.title}</p>
           <p className={overdue ? "text-caption text-danger-fg" : "text-caption font-normal text-fg-secondary"}>
-            Due {dueLabel(a.dueAt, a.dateOnly, a.cutoffMinute, tz, a.timezone)}
+            Due <DueText dueAt={a.dueAt} dateOnly={a.dateOnly} cutoffMinute={a.cutoffMinute} tz={tz} itemTz={a.timezone} />
             <span className="text-fg-tertiary"> · {relativeDays(a.dueAt, now, tz)}</span>
           </p>
         </div>
@@ -183,7 +183,7 @@ function AssignmentCard({ a, now, defaultOpen }: { a: Assignment; now: number; d
           {a.taskCount > 0 ? `${formatDuration(a.taskRemainingS)} left · ${a.taskCount} tasks` : a.estimateS ? `${formatDuration(a.estimateS)} estimated` : "No tasks yet"}
           {a.milestones.length > 0 && ` · ${msDone}/${a.milestones.length} milestones`}
         </span>
-        {a.weight !== null && <Badge>{a.weight}%</Badge>}
+        {a.weight !== null && <Badge>Weight {a.weight}%</Badge>}
         <WorkStatusChip status={a.status} />
         <Menu>
           <MenuTrigger asChild>
@@ -340,9 +340,9 @@ function AssignmentForm({ assignment, courses, defaultCourse, onDone }: { assign
               <option value="datetime">Date and time</option>
             </Select>
             {f.dateOnly ? (
-              <Input type="date" aria-label="Due date" className="w-44 tabular-nums" value={f.dueDate ?? (f.dueAt ? dateKey(f.dueAt, tz) : "")} onChange={(e) => set({ dueDate: e.target.value || null })} />
+              <DatePicker label="Due date" value={f.dueDate ?? (f.dueAt ? dateKey(f.dueAt, tz) : null)} onChange={(k) => set({ dueDate: k })} className="w-48" />
             ) : (
-              <DateTimeInput value={f.dueAt ?? null} onChange={(ms) => set({ dueAt: ms })} tz={f.timezone ?? tz} className="w-56" />
+              <DateTimeInput value={f.dueAt ?? null} onChange={(ms) => set({ dueAt: ms })} tz={f.timezone ?? tz} className="w-72" />
             )}
           </div>
         </Field>

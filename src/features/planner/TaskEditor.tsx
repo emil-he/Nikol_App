@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Archive, CircleCheck, MoreHorizontal, Pencil, Plus } from "lucide-react";
+import { Archive, CircleCheck, Link2, MoreHorizontal, Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/overlay";
@@ -229,6 +229,8 @@ export function TaskList({
   const tz = useTimezone();
   const invalidate = useInvalidatePlanning();
   const [editing, setEditing] = React.useState<string | "new" | null>(null);
+  const courseTasks = useQuery({ queryKey: planKeys.tasks({ courseId, includeDone: true }), queryFn: () => plannerApi.tasks.list({ courseId, includeDone: true }) });
+  const titleOf = (id: string) => courseTasks.data?.find((t) => t.id === id)?.title ?? tasks.find((t) => t.id === id)?.title ?? "another task";
   const setStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: WorkStatus }) => plannerApi.tasks.setStatus(id, status),
     onSuccess: (t) => {
@@ -262,8 +264,14 @@ export function TaskList({
                   {TASK_TYPE_LABELS[t.taskType]} · {formatDuration(t.remainingS)} left of {formatDuration(t.estimateS)}
                   {t.plannedS > 0 && ` · ${formatDuration(t.plannedS)} planned`}
                   {t.deadlineAt && ` · due ${dueLabel(t.deadlineAt, false, null, tz)}`}
-                  {t.prerequisiteIds.length > 0 && ` · after ${t.prerequisiteIds.length}`}
                 </p>
+                {t.prerequisiteIds.length > 0 && (
+                  <p className="flex items-center gap-1 truncate text-caption font-normal text-fg-tertiary">
+                    <Link2 className="size-3 shrink-0" aria-hidden />
+                    After: {titleOf(t.prerequisiteIds[0]!)}
+                    {t.prerequisiteIds.length > 1 && ` +${t.prerequisiteIds.length - 1}`}
+                  </p>
+                )}
               </div>
               {showCourse && <CourseChip color={t.courseColor} code={t.courseCode} />}
               <WorkStatusChip status={t.status} />

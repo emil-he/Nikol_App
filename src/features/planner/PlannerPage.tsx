@@ -2,7 +2,7 @@ import * as React from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { CalendarRange, ChevronLeft, ChevronRight, ClipboardCheck, Download, Plus, RefreshCw, Undo2 } from "lucide-react";
+import { CalendarRange, ChevronLeft, ChevronRight, CircleDotDashed, ClipboardCheck, Download, Plus, RefreshCw, Undo2 } from "lucide-react";
 import { Page } from "@/app/shell/AppShell";
 import { ToolbarSlot } from "@/app/shell/Toolbar";
 import { useApp, useTimezone } from "@/app/appStore";
@@ -19,10 +19,11 @@ import { AgendaView, MonthView } from "./PlannerViews";
 import { WeekGrid } from "./WeekGrid";
 import { addDays, dateKey, dayStart, formatKeyLong, formatRange, weekStartKey } from "./zoned";
 import { errMsg, useInvalidatePlanning } from "./shared";
+import { matchesShortcut, shortcutLabel } from "@/lib/platform";
 
 type View = "day" | "week" | "month" | "agenda";
 type Panel =
-  | { kind: "block"; id: string }
+  | { kind: "block"; id: string; error?: string }
   | { kind: "preview"; plan: PlanPreview }
   | { kind: "capacity" }
   | { kind: "new"; start: number }
@@ -89,9 +90,9 @@ export function PlannerPage() {
     mutationFn: ({ b, start, end }: { b: BlockView; start: number; end: number }) => plannerApi.blocks.move(b.id, start, end),
     onSuccess: () => invalidate(),
     onError: (e, v) => {
-      // Never move silently into a conflict: explain in the inspector.
-      toast.error(errMsg(e));
-      setPanel({ kind: "block", id: v.b.id });
+      // Never move silently into a conflict: the block snaps back and the inspector explains why (no toast).
+      const m = errMsg(e);
+      setPanel({ kind: "block", id: v.b.id, error: `Couldn't move this block: ${m.charAt(0).toLowerCase()}${m.slice(1)} Nothing changed.` });
     },
   });
 
@@ -104,6 +105,22 @@ export function PlannerPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Calendar.app conventions: ⌘←/⌘→ previous/next, ⌘T today, ⌘Z undo last plan.
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (matchesShortcut(e, "mod+ArrowLeft")) setAnchor((a) => shift(view, a, -1));
+      else if (matchesShortcut(e, "mod+ArrowRight")) setAnchor((a) => shift(view, a, 1));
+      else if (matchesShortcut(e, "mod+t")) setAnchor(dateKey(Date.now(), tz));
+      else if (matchesShortcut(e, "mod+z") && status.data?.appliedPlanId) undo.mutate(status.data.appliedPlanId);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   // Debounced automatic replan (only when the user enabled it).
   const st = status.data;
@@ -147,13 +164,17 @@ export function PlannerPage() {
 
   const aside =
     panel?.kind === "block" && selectedBlock ? (
-      <BlockInspector block={selectedBlock} tz={tz} now={now} onClose={() => setPanel(null)} />
+      <BlockInspector block={selectedBlock} tz={tz} now={now} error={panel.error} onClose={() => setPanel(null)} />
     ) : panel?.kind === "preview" ? (
       <PreviewInspector
         preview={panel.plan}
         tz={tz}
         onClose={() => setPanel(null)}
         onRegenerate={() => preview.mutate("refresh")}
+        onFocusTime={(ms) => {
+          setAnchor(dateKey(ms, tz));
+          if (view === "month" || view === "agenda") setView("week");
+        }}
         onApplied={(p) => {
           setPanel(null);
           toast.success(p.diff.moved + p.diff.added + p.diff.removed === 0 ? "Plan confirmed" : "Plan applied", { label: "Undo", run: () => undo.mutate(p.planId) });
@@ -177,19 +198,19 @@ export function PlannerPage() {
         actions={
           <>
             {st?.appliedPlanId && (
-              <Tooltip content="Undo the last applied plan">
-                <Button variant="ghost" size="icon-sm" aria-label="Undo last plan" onClick={() => undo.mutate(st.appliedPlanId!)}>
+              <Tooltip content={`Undo plan change (${shortcutLabel("mod+z")})`}>
+                <Button variant="ghost" size="icon-sm" aria-label="Undo plan change" onClick={() => undo.mutate(st.appliedPlanId!)}>
                   <Undo2 />
                 </Button>
               </Tooltip>
             )}
-            <Tooltip content="Export study blocks (.ics)">
+            <Tooltip content="Export calendar (.ics)">
               <Button variant="ghost" size="icon-sm" aria-label="Export study blocks as .ics" onClick={exportIcs}>
                 <Download />
               </Button>
             </Tooltip>
             <Button variant="secondary" size="sm" icon={<RefreshCw />} loading={preview.isPending} onClick={() => preview.mutate("manual")}>
-              Replan
+              {st?.appliedPlanId ? "Replan" : "Generate plan"}
             </Button>
           </>
         }
@@ -282,6 +303,15 @@ export function PlannerPage() {
           </Banner>
         )}
 
+        {panel?.kind === "preview" && (
+          <div role="status" className="flex shrink-0 items-center gap-2 rounded-md border border-dashed border-accent-soft-border bg-accent-soft px-3 py-2 text-callout text-fg">
+            <CircleDotDashed className="size-4 shrink-0 text-accent-text" aria-hidden />
+            <span>
+              <strong className="font-semibold">Previewing a new plan</strong> · {panel.plan.diff.added} added · {panel.plan.diff.moved} moved · {panel.plan.diff.removed} removed —
+              nothing changes until you apply.
+            </span>
+          </div>
+        )}
         {data.isError ? (
           <ErrorState error={data.error} onRetry={() => data.refetch()} />
         ) : !data.data ? (
@@ -321,6 +351,7 @@ export function PlannerPage() {
             hourPx={hourPx}
             proposal={panel?.kind === "preview" ? panel.plan.proposal : null}
             selectedId={panel?.kind === "block" ? panel.id : null}
+            compactEmptyDays={!!aside}
             onSelectBlock={(b) => setPanel({ kind: "block", id: b.id })}
             onEmptySlot={(start) => (start > now ? setPanel({ kind: "new", start }) : undefined)}
             onMove={(b, start, end) => move.mutate({ b, start, end })}

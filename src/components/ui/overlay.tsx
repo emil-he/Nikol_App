@@ -168,6 +168,13 @@ export function Inspector({
 }) {
   const ref = React.useRef<HTMLElement>(null);
   React.useEffect(() => {
+    // Toasts move left of an open inspector so they never cover its actions.
+    document.documentElement.style.setProperty("--inspector-w", "400px");
+    return () => {
+      document.documentElement.style.removeProperty("--inspector-w");
+    };
+  }, []);
+  React.useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();

@@ -12,6 +12,7 @@ import { formatDate, formatDuration, formatTime } from "@/lib/format";
 import { plannerApi, planKeys, type BlockView, type Diagnostics, type DiffEntry, type PlanPreview, type UnscheduledReason } from "@/lib/ipc/planner";
 import type { ColorKey } from "@/lib/ipc/types";
 import { DateTimeInput, errMsg, useInvalidatePlanning } from "./shared";
+import { shortcutLabel } from "@/lib/platform";
 import { TASK_TYPE_LABELS } from "./TaskEditor";
 
 export const REASONS: Record<UnscheduledReason, string> = {
@@ -31,7 +32,7 @@ function range(s: number, e: number, tz: string) {
 
 let timerUnavailable = false;
 
-export function BlockInspector({ block, tz, now, onClose }: { block: BlockView; tz: string; now: number; onClose: () => void }) {
+export function BlockInspector({ block, tz, now, error, onClose }: { block: BlockView; tz: string; now: number; error?: string; onClose: () => void }) {
   const invalidate = useInvalidatePlanning();
   const [timerHidden, setTimerHidden] = React.useState(timerUnavailable);
   const run = (fn: () => Promise<unknown>, done: string) =>
@@ -87,6 +88,11 @@ export function BlockInspector({ block, tz, now, onClose }: { block: BlockView; 
       }
     >
       <div className="flex flex-col gap-4">
+        {error && (
+          <Banner tone="danger" title="Not moved">
+            {error}
+          </Banner>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           {block.courseCode && <CourseChip color={(block.courseColor ?? "slate") as ColorKey} code={block.courseCode} />}
           <span className="text-callout tabular-nums text-fg-secondary">{range(block.start, block.end, tz)}</span>
@@ -123,7 +129,8 @@ export function BlockInspector({ block, tz, now, onClose }: { block: BlockView; 
         )}
         {upcoming && (
           <p className="text-caption font-normal text-fg-tertiary">
-            Drag to move, drag the bottom edge to resize, or focus the block and use Alt + arrow keys (Alt + Shift to resize). Moved blocks keep their new time.
+            Drag to move, drag the bottom edge to resize, or focus the block and use {shortcutLabel("alt")} + arrow keys ({shortcutLabel("alt+shift")} to resize). Moved
+            blocks keep their new time.
           </p>
         )}
         <p className="text-caption font-normal text-fg-tertiary">{block.origin === "manual" ? "Placed by you." : "Placed by the planner."}</p>
@@ -134,11 +141,17 @@ export function BlockInspector({ block, tz, now, onClose }: { block: BlockView; 
 
 // ------------------------------------------------------------------ preview / diff
 
-function DiffRow({ e, tz }: { e: DiffEntry; tz: string }) {
+function DiffRow({ e, tz, onFocusTime }: { e: DiffEntry; tz: string; onFocusTime?: (ms: number) => void }) {
   const icon = e.kind === "added" ? <Plus className="size-3.5 text-success-fg" aria-hidden /> : e.kind === "removed" ? <Minus className="size-3.5 text-danger-fg" aria-hidden /> : <ArrowRight className="size-3.5 text-accent-text" aria-hidden />;
   const label = e.kind === "added" ? "Added" : e.kind === "removed" ? "Removed" : "Moved";
+  const at = e.newStart ?? e.oldStart;
   return (
-    <li className="flex gap-2 py-2">
+    <li>
+      <button
+        type="button"
+        onClick={() => at !== null && onFocusTime?.(at)}
+        className="flex w-full gap-2 rounded-sm px-1 py-2 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+      >
       <span className="mt-0.5">{icon}</span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-callout font-medium text-fg">
@@ -153,6 +166,7 @@ function DiffRow({ e, tz }: { e: DiffEntry; tz: string }) {
         </p>
         <p className="text-caption font-normal text-fg-tertiary">{e.reason}</p>
       </div>
+      </button>
     </li>
   );
 }
@@ -228,7 +242,21 @@ export function DiagnosticsList({ d, tz }: { d: Diagnostics; tz: string }) {
   );
 }
 
-export function PreviewInspector({ preview, tz, onClose, onRegenerate, onApplied }: { preview: PlanPreview; tz: string; onClose: () => void; onRegenerate: () => void; onApplied: (p: PlanPreview) => void }) {
+export function PreviewInspector({
+  preview,
+  tz,
+  onClose,
+  onRegenerate,
+  onApplied,
+  onFocusTime,
+}: {
+  preview: PlanPreview;
+  tz: string;
+  onClose: () => void;
+  onRegenerate: () => void;
+  onApplied: (p: PlanPreview) => void;
+  onFocusTime?: (ms: number) => void;
+}) {
   const invalidate = useInvalidatePlanning();
   const apply = useMutation({
     mutationFn: () => plannerApi.planner.apply(preview.planId),
@@ -293,7 +321,7 @@ export function PreviewInspector({ preview, tz, onClose, onRegenerate, onApplied
         ) : (
           <ul className="divide-y divide-line-subtle" aria-label="Proposed changes">
             {changes.map((e, i) => (
-              <DiffRow key={`${e.taskId}-${i}`} e={e} tz={tz} />
+              <DiffRow key={`${e.taskId}-${i}`} e={e} tz={tz} onFocusTime={onFocusTime} />
             ))}
           </ul>
         )}

@@ -44,7 +44,7 @@
         "frame-ancestors": "'none'",
         "form-action": "'none'"
       },
-      "freezePrototype": true,
+      "freezePrototype": false,
       "devCsp": {
         "default-src": "'self'",
         "script-src": "'self' 'wasm-unsafe-eval'",

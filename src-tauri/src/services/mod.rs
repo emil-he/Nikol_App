@@ -8,10 +8,17 @@ pub mod courses;
 pub mod dashboard;
 pub mod documents;
 pub mod inventory;
+pub mod mastery;
 pub mod planner;
 pub mod planning_revision;
+pub mod practice;
+pub mod questions;
+pub mod revision;
+pub mod rounds;
 pub mod settings;
 pub mod tasks;
 pub mod time_analytics;
 pub mod timer;
 pub mod tutor;
+#[cfg(test)]
+mod practice_tests;

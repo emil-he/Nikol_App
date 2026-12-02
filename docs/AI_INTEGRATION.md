@@ -153,3 +153,18 @@ Documents and model output are untrusted data: instructions inside them cannot c
 | Mock provider | `providers/ai/mock.rs` | Implemented; output always labelled Demo |
 
 Live verification still required with the owner: in-app sign-in, one tutor answer, one inventory proposal (records whether json_schema is supported), disconnect/revoke.
+
+## 9. Practice generation and grading (Phase 6, 2026-12-02)
+
+- **Question generation** (`services/questions.rs`):
+  - Context purpose `Questions`, scoped to one course.
+  - Retrieval fallback when topic titles don't match the material's wording, or documents aren't linked to the chapter: chapter+topics → course+topics → representative chunks.
+  - Under strict / exam-only policy, an examinable citation is required whenever examinable evidence exists.
+  - `screen_questions` rejects invalid questions and exact duplicates and flags near-duplicates.
+  - The backend issues every id and writes in one transaction. `request_journal` makes retries return the stored outcome.
+- **Grading** (`services/practice.rs`):
+  - Multiple-choice and "I don't know" are graded locally (provider `local`, no AI call).
+  - Written answers use `evaluate_answer` with the question's own source chunks pinned. The result must pass `validate_evaluation`, and the score is recomputed from bounded awards.
+  - On failure the attempt stays `failed`, with the message and no score. Retry re-grades the same attempt and is idempotent.
+- **Attempt types and mastery** never come from model output (ADR-0011).
+- **Live verification:** pending. All Phase 6 paths were exercised with the demo provider and unit tests. Grading with `gpt-6.x` via the plan provider has not been run live.

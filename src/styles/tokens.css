@@ -327,24 +327,30 @@
   animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important;
 }
 
-/* ---- Global base ---- */
-html { font-size: 16px; }                     /* Settings > Text size scales this: 15px / 16px / 18px */
-body {
-  font-family: var(--font-sans);
-  font-size: 0.875rem;                         /* 14px body */
-  line-height: 1.5714;                         /* 22px */
-  color: var(--text-primary);
-  background: var(--bg-window);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-  font-feature-settings: "kern" 1;
+/* ---- Global base ----
+   In the `base` cascade layer so Tailwind utilities (e.g. the text-field focus
+   halo: outline-[3px] outline-offset-0) can override the default focus ring.
+   Unlayered rules would always win over layered utilities. */
+@layer base {
+  html { font-size: 16px; }                     /* Settings > Text size scales this: 15px / 16px / 18px */
+  body {
+    font-family: var(--font-sans);
+    font-size: 0.875rem;                         /* 14px body */
+    line-height: 1.5714;                         /* 22px */
+    color: var(--text-primary);
+    background: var(--bg-window);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "kern" 1;
+  }
+  :focus { outline: none; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .tnum, time, [data-numeric] { font-variant-numeric: tabular-nums; }
+  button, [role="tab"], [role="menuitem"] { cursor: default; }
+  .chrome { -webkit-user-select: none; user-select: none; }   /* sidebar, toolbar, tabs */
+  ::selection { background: var(--accent-soft); color: var(--text-primary); }
+
 }
-:focus { outline: none; }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.tnum, time, [data-numeric] { font-variant-numeric: tabular-nums; }
-button, [role="tab"], [role="menuitem"] { cursor: default; }
-.chrome { -webkit-user-select: none; user-select: none; }   /* sidebar, toolbar, tabs */
-::selection { background: var(--accent-soft); color: var(--text-primary); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

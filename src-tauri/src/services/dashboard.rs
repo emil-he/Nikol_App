@@ -8,7 +8,8 @@ use serde::Serialize;
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SidebarCounts {
-    /// Open (not snoozed past now) revision items that are due now, in active courses.
+    /// Dated revision items that are due now in active courses — the same definition as
+    /// `revision::Workload::due_now`, so the sidebar badge matches the Revision page.
     pub revision_due: i64,
     /// Unfinished assignments due within 7 days, in active courses.
     pub assignments_due_soon: i64,
@@ -19,7 +20,7 @@ pub fn sidebar_counts(db: &Db, now_ms: i64) -> AppResult<SidebarCounts> {
         let revision_due: i64 = c.query_row(
             "SELECT count(*) FROM revision_item r JOIN course co ON co.id = r.course_id
              WHERE co.archived_at IS NULL AND (r.state = 'open' OR (r.state = 'snoozed' AND r.snoozed_until <= ?1))
-               AND (r.due_at IS NULL OR r.due_at <= ?1)",
+               AND r.due_at IS NOT NULL AND r.due_at <= ?1",
             params![now_ms],
             |r| r.get(0),
         )?;

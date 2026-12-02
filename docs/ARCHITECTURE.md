@@ -198,3 +198,18 @@ TutorTab ──tutor_send──▶ services::tutor ──▶ services::ai_contex
 - `platform/calendar_runtime.rs` — polling loop (launch, every *pollMinutes*, focus, manual), backoff, `calendar://status` and `calendar://changed` events.
 - UI: `features/connections/GoogleCalendarCard.tsx` (setup, connect, calendars, policies, disconnect with purge choice), `CalendarStatusRow.tsx` (sidebar), `useCalendarStatus.ts` (+ `CalendarFocusSync`), `CalendarStaleBanner` on the planner.
 - Details: docs/CALENDAR_SYNC.md.
+## 15. Practice, grading, mastery and revision (Phase 6)
+
+| Module | Responsibility |
+|---|---|
+| `domain/mastery.rs` | Pure rules: status from independent evidence, per-topic attribution, attempt classification, revision intervals (ADR-0011) |
+| `services/rounds.rs` | Default six-round plan, round config, review and mixed weak-topic rounds, progress summaries |
+| `services/questions.rs` | Scoped generation through `ai_context` (retrieval fallback: chapter+topics → course+topics → representative), `screen_questions` validation, idempotent `request_journal`, manual authoring |
+| `services/practice.rs` | State machine on `round_item` (migration 0004), answer-safe `PresentedQuestion` DTO, local MCQ/IDK grading, validated provider grading, retry/cancel, follow-ups, disputes |
+| `services/mastery.rs` | Evidence assembly (overrides applied), `mastery_record` upsert + `mastery_history` |
+| `services/revision.rs` | Manual flags, automatic queue (dedupe/supersede/clamp), list with trends, workload, CSV export |
+| `commands/practice.rs` | Thin IPC layer; grading runs async with a cancel flag registered in `AiState` (`grade-<attemptId>`) |
+
+Frontend: `features/practice/{PracticeTab,PracticeScreen,FeedbackPanel,MathText,ResumeRoundCard}.tsx`, `features/revision/RevisionView.tsx`, IPC in `src/lib/ipc/{practice,revision}.ts`. Route `/practice/:roundId` uses `focusMode` to collapse the sidebar. `features/cheatsheets/AddToCheatSheet.tsx` is the Phase 7 contract; Phase 6 ships a disabled stub.
+
+Answer secrecy: before submission or an explicit reveal, the renderer receives no rubric text, correct choice ids or rationale. The fields don't exist on the DTO until then (tested).

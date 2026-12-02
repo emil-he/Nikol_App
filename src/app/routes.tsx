@@ -9,6 +9,8 @@ import { TimerPage } from "@/features/timer/TimerPage";
 import { AnalyticsPage } from "@/features/analytics/AnalyticsPage";
 import { PlannerPage } from "@/features/planner/PlannerPage";
 import { AssignmentsPage } from "@/features/planner/AssignmentsPage";
+import { RevisionView } from "@/features/revision/RevisionView";
+import { PracticeScreen } from "@/features/practice/PracticeScreen";
 import { useApp } from "./appStore";
 
 function Landing() {
@@ -29,7 +31,8 @@ export const router = createHashRouter([
       { path: "/assignments", element: <AssignmentsPage /> },
       { path: "/timer", element: <TimerPage /> },
       { path: "/analytics", element: <AnalyticsPage /> },
-      { path: "/revision", element: <Interim title="Revision" /> },
+      { path: "/revision", element: <RevisionView /> },
+      { path: "/practice/:roundId", element: <PracticeScreen /> },
       { path: "/cheatsheets", element: <Interim title="Cheat Sheets" /> },
       { path: "/settings", element: <SettingsPage /> },
       { path: "*", element: <Navigate to="/" replace /> },

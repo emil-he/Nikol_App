@@ -159,3 +159,22 @@ All run against `providers::google::fake` (a scripted local HTTP server); no liv
 | `map_event_minimal_fields_and_timezones`, `client_config_round_trip_and_validation`, `oauth::tests::*`, `platform::oauth_loopback::tests::*`, `domain::busy::tests::*` | Mapping, privacy, floating-time zones, client-ID validation, redaction, loopback cancel |
 
 Pending live: real consent flow, real event payloads, Testing-mode expiry after 7 days, keychain on macOS.
+## 10. Phase 6 tests (practice, grading, mastery, revision) — 2026-12-02
+
+| Area | Tests | Location |
+|---|---|---|
+| Mastery rules matrix | thresholds, different-day + ≥24 h rule, assisted never promotes (T07), demotion, streak break, multi-topic ambiguity | `domain::mastery::tests` |
+| Attempt classification | first / retest / delayed / mixed / hinted / correction / I don't know | `domain::mastery::tests` |
+| Revision intervals | next-day / 2 d / 6 d, exam clamping, never in the past; queue dedupe + supersede (history kept); workload; CSV formula escaping | `domain::mastery::tests`, `services::revision::tests` |
+| T05 | fabricated chunk rejected at generation; grader awards above rubric rejected, no grade written, retry grades once (idempotent) | `services::practice_tests` |
+| T07 | hint then correct answer → `hinted`, not independent, topic stays not tested, guided review queued | `services::practice_tests` |
+| T08 | partial first answer, immediate correction, independent retest, delayed retest → all kept; mastered only on another day | `services::practice_tests` |
+| T09 | manual flag survives mastery; I don't know = graded zero with answer shown | `services::practice_tests` |
+| T11 | reopen DB mid-round → same question, draft restored, `resumed` | `services::practice_tests` |
+| Answer secrecy | serialized session before submission contains no rubric text / correct choices / rationale | `services::practice_tests` |
+| Generation | idempotent per request id, no duplicate records, sourced questions, exact duplicates dropped | `services::practice_tests` |
+| MCQ | deterministic recorded shuffle, local grading | `services::practice_tests` |
+| Disputes / follow-ups | override keeps original, mastery uses corrected score, invalid corrections rejected; follow-ups are immediate corrections | `services::practice_tests` |
+| Frontend helpers | submit gating, corrected score, progress strip, inline-math split, MCQ keys | `src/features/practice/practiceState.test.ts` |
+
+Not automated: the practice UI flows (Playwright is pending approval). They were verified manually with screenshots (see `docs/progress/phase-6.md`).
